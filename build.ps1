@@ -28,6 +28,34 @@ if ($env:GITHUB_ACTIONS -eq 'true' -and $env:RUNNER_ENVIRONMENT -eq 'github-host
         if (!(Test-Path "$target\WinKit.exe")) { throw 'Missing installed GUI' }
         Invoke-Checked "$target\worker\WinKit.Worker.exe" @('test')
         Write-Host 'Silent install and installed worker verified'
+        $start = Get-Date
+        $gui = Start-Process "$target\WinKit.exe" -PassThru -WorkingDirectory "$env:SystemRoot"
+        try {
+            $ready = $false
+            for ($i = 0; $i -lt 40; $i++) {
+                Start-Sleep -Milliseconds 500
+                $gui.Refresh()
+                if ($gui.HasExited) { break }
+                if ($gui.MainWindowHandle -ne 0 -and $gui.MainWindowTitle -like 'WinKit*' -and $gui.Responding) {
+                    $ready = $true
+                    break
+                }
+            }
+            if ($ready) { Start-Sleep -Seconds 6; $gui.Refresh() }
+            if (!$ready -or $gui.HasExited -or !$gui.Responding) {
+                Start-Sleep -Seconds 2
+                Get-WinEvent -FilterHashtable @{LogName='Application';StartTime=$start} -ErrorAction SilentlyContinue |
+                    Where-Object Message -Match 'WinKit.exe' | Select-Object -First 4 -ExpandProperty Message | Write-Host
+                Get-Content "$env:LOCALAPPDATA\WinKit\Logs\startup.log" -ErrorAction SilentlyContinue | Write-Host
+                throw "Dashboard launch failed. Exit code $($gui.ExitCode)"
+            }
+            Write-Host "Responsive installed GUI: $($gui.MainWindowTitle)"
+        } finally {
+            if (!$gui.HasExited) {
+                [void]$gui.CloseMainWindow()
+                if (!$gui.WaitForExit(5000)) { $gui.Kill(); $gui.WaitForExit() }
+            }
+        }
     } finally {
         $remove = Start-Process "$target\unins000.exe" -Wait -PassThru -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
         if ($remove.ExitCode -ne 0 -or (Test-Path "$target\WinKit.exe")) { throw 'Uninstall check failed' }
