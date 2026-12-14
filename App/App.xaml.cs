@@ -14,8 +14,6 @@ public partial class App : Application
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Startup.Write($"CLR failure: {e.ExceptionObject}");
         UnhandledException += (_, e) => Startup.Write($"XAML failure: {e.Message} {e.Exception}");
         Startup.Write($"Starting {typeof(App).Assembly.GetName().Version} on {Environment.OSVersion.Version}");
-        if (Environment.GetEnvironmentVariable("WINUI_DIAGNOSTICS") == "1")
-            DebugSettings.XamlResourceReferenceFailed += (_, e) => Startup.Write(e.Message);
         try { InitializeComponent(); }
         catch (Exception e) { Startup.Write($"Resources: {e}"); throw; }
         Startup.Write("Resources loaded");
@@ -42,8 +40,7 @@ internal sealed class Dashboard : Window
     readonly string logDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WinKit", "Logs");
     readonly string logName = DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".log";
     readonly StackPanel tasks = new() { Spacing = 6 };
-    readonly TextBlock output = new() { IsTextSelectionEnabled = true, FontFamily = new FontFamily("Consolas"), TextWrapping = TextWrapping.Wrap };
-    readonly ScrollViewer history = new() { Height = 195 };
+    readonly TextBox output = new() { IsReadOnly = true, AcceptsReturn = true, Height = 195, FontFamily = new FontFamily("Consolas"), TextWrapping = TextWrapping.Wrap };
     readonly ProgressBar bar = new() { Height = 4 };
     readonly TextBlock status = new() { Text = "Ready", TextWrapping = TextWrapping.Wrap };
     readonly Button run = new() { Content = "Run selected" };
@@ -98,32 +95,13 @@ internal sealed class Dashboard : Window
 
         var logs = new Button { Content = "Open logs" };
         actions.Children.Add(run); actions.Children.Add(scan); actions.Children.Add(logs);
-        history.Content = output;
-        page.Children.Add(actions); page.Children.Add(bar); page.Children.Add(status); page.Children.Add(history);
+        page.Children.Add(actions); page.Children.Add(bar); page.Children.Add(status); page.Children.Add(output);
         logs.Click += (_,_) => { try { Directory.CreateDirectory(logDir); Process.Start(new ProcessStartInfo(logDir){UseShellExecute=true}); } catch(Exception e){ Log(e.Message); } };
         scan.Click += async (_,_) => await Execute(true, tools);
         run.Click += async (_,_) => await Execute(false, tools);
-
+        page.Loaded += (_,_) => Startup.Write("Dashboard loaded");
         Startup.Write("Attaching dashboard");
-        var root = new StackPanel { MaxWidth = 1000, Spacing = 12, Margin = page.Margin };
-        var pending = new Queue<UIElement>();
-        while (page.Children.Count > 0) {
-            pending.Enqueue(page.Children[0]);
-            page.Children.RemoveAt(0);
-        }
-        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
-        timer.Tick += (_,_) => {
-            if (pending.Count == 0) {
-                timer.Stop();
-                Startup.Write("Dashboard loaded");
-                return;
-            }
-            var child = pending.Dequeue();
-            Startup.Write("Loading " + child.GetType().Name);
-            root.Children.Add(child);
-        };
-        Content = new ScrollViewer { Content = root };
-        timer.Start();
+        Content = new ScrollViewer { Content = page };
         status.Text = "Ready. Scan first to review Windows Update offers.";
     }
 
@@ -133,7 +111,6 @@ internal sealed class Dashboard : Window
         string content = output.Text + entry;
         output.Text = content.Length > 16000 ? content[^16000..] : content;
 
-        history.ChangeView(null,history.ScrollableHeight,null,true);
         try { Directory.CreateDirectory(logDir); File.AppendAllText(Path.Combine(logDir,logName),entry); }
         catch (Exception e) { output.Text += "Cannot write log: " + e.Message; }
     }
