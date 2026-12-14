@@ -17,3 +17,19 @@ if ($errorsFound) { throw ($errorsFound | Out-String) }
 Invoke-Checked (Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Inno Setup 6\ISCC.exe') @('setup.iss')
 Copy-Item usb/Setup.ps1 out/delivery/
 (Get-FileHash out/delivery/WinKit-Setup.exe).Hash | Set-Content out/delivery/WinKit-Setup.sha256 -Encoding ascii
+
+# Exercise the real silent installer only on an ephemeral hosted Windows runner.
+if ($env:GITHUB_ACTIONS -eq 'true' -and $env:RUNNER_ENVIRONMENT -eq 'github-hosted') {
+    $target = Join-Path $env:ProgramFiles 'WinKit'
+    if (Test-Path $target) { throw 'Smoke test requires clean runner.' }
+    $setup = Start-Process .\out\delivery\WinKit-Setup.exe -Wait -PassThru -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-'
+    if ($setup.ExitCode -ne 0) { throw "Setup failed: $($setup.ExitCode)" }
+    try {
+        if (!(Test-Path "$target\WinKit.exe")) { throw 'Missing installed GUI' }
+        Invoke-Checked "$target\worker\WinKit.Worker.exe" @('test')
+        Write-Host 'Silent install and installed worker verified'
+    } finally {
+        $remove = Start-Process "$target\unins000.exe" -Wait -PassThru -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
+        if ($remove.ExitCode -ne 0 -or (Test-Path "$target\WinKit.exe")) { throw 'Uninstall check failed' }
+    }
+}

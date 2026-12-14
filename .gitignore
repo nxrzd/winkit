@@ -7,3 +7,4 @@ out/
 *.log
 usb/Drivers/
 usb/*.exe
+usb/Lenovo/

@@ -50,3 +50,13 @@ On Windows 11 x64 install .NET 10 SDK, the Visual Studio WinUI workload and Inno
 The script recreates out/, publishes the UI and worker, runs offline eligibility tests, parses the USB script and packages out/delivery. GitHub Actions follows the same path. No CI job installs drivers or Windows updates. Use Settings > Apps to uninstall. Separately installed programs and user logs remain.
 
 The existing [windate](https://github.com/nxrzd/windate), [WinPatch](https://github.com/nxrzd/WinPatch) and [accpatch](https://github.com/nxrzd/accpatch) projects stay independent. This preview implements Windows Update and WinGet operations directly. It does not fetch or run scripts from mutable Git branches.
+
+## ThinkPad fleet shortcut
+
+On trusted technician media, stage the complete extracted [Commercial Vantage enterprise package](https://docs.lenovocdrt.com/guides/lcv/) (July 2025 or newer) under Lenovo next to Setup.ps1. Validate the entire vendor bundle before staging. The optional bootstrap checks the installer signature, not the companion files. Do not use untrusted writable media. Keep one VantageInstaller.exe in that tree.
+
+~~~powershell
+.\Setup.ps1 -InstallNetworkDrivers -CommercialVantage
+~~~
+
+Omit -InstallNetworkDrivers if already online. This installs WinKit locally and requests both Commercial Vantage and SU Helper through Lenovo's installer without opening Store. Leave the GUI Vantage dropdown on Skip, then select the Lenovo driver task. Windows policies, certificates, UAC and vendor prerequisites still apply.

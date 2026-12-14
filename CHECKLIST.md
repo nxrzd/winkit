@@ -12,7 +12,7 @@
 
 - [ ] Clean Windows 11 x64 VM with no SDK. Install, start, scan, close, upgrade and uninstall. Validate standard-user login, UAC refusal and managed policies.
 - [ ] Test USB offline on a T14 Gen 6. Check actual hardware IDs and Device Manager before/after. Confirm no unrelated INF packages in the network folder.
-- [ ] Test each Vantage edition separately. Verify Store-restricted behaviour. Automate approved Lenovo enterprise companion deployment and check Lenovo_Updates results after SU Helper.
+- [ ] Test each Vantage edition separately. Verify Store-restricted behaviour. Validate staged Lenovo enterprise companion deployment and check Lenovo_Updates results after SU Helper.
 - [ ] Exercise zero updates, one software update, one driver, EULA skipped, offline, failed download, partial install, busy service, restart and repeat scan. Confirm no forced restart.
-- [ ] Add durable elevated per-item logs, resumption, single-instance enforcement and an installer smoke test. Validate multi-monitor and display scaling.
+- [ ] Add durable elevated per-item logs, resumption, single-instance enforcement and an interactive GUI smoke test. Validate multi-monitor and display scaling.
 - [ ] Sign binaries and installer, verify publisher and publish a versioned release. Validate the manifest with WinGet, submit to microsoft/winget-pkgs and verify a clean install before using Setup.ps1 -UsePublishedPackage. Future ID is nxrzd.WinKit.

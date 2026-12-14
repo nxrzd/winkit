@@ -1,6 +1,6 @@
 #Requires -Version 5.1
 [CmdletBinding()]
-param([switch]$InstallNetworkDrivers,[switch]$UsePublishedPackage)
+param([switch]$InstallNetworkDrivers,[switch]$CommercialVantage,[switch]$UsePublishedPackage)
 $ErrorActionPreference = 'Stop'
 if ($InstallNetworkDrivers) {
     $root = Join-Path $PSScriptRoot 'Drivers'
@@ -24,5 +24,22 @@ if ($UsePublishedPackage) {
     if ((Get-FileHash $installer).Hash -ne $expected) { throw 'Unexpected installer hash.' }
     $p = Start-Process $installer -ArgumentList '/VERYSILENT /NORESTART /SP-' -Wait -PassThru -Verb RunAs
     if ($p.ExitCode -ne 0) { throw "Setup returned $($p.ExitCode)" }
+}
+if ($CommercialVantage) {
+    $manufacturer = (Get-CimInstance Win32_ComputerSystem).Manufacturer
+    if ($manufacturer -notmatch 'Lenovo') { throw 'Commercial Vantage is only supported on Lenovo hardware.' }
+    $folder = Join-Path $PSScriptRoot 'Lenovo'
+    $items = @(Get-ChildItem -LiteralPath $folder -File -Recurse -Filter VantageInstaller.exe)
+    if ($items.Count -ne 1) { throw 'Extract one approved Lenovo enterprise package under Lenovo.' }
+    $item = $items[0]
+    $sig = Get-AuthenticodeSignature -FilePath $item.FullName
+    if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch '(?i)(CN|O)="?Lenovo\b') {
+        throw 'Could not verify Lenovo installer publisher. Check the package and certificate chain.'
+    }
+    $p = Start-Process -FilePath $item.FullName -WorkingDirectory $item.DirectoryName -Verb RunAs -Wait -PassThru -ArgumentList '-Vantage -SuHelper'
+    if ($p.ExitCode -ne 0) { throw "VantageInstaller returned $($p.ExitCode)" }
+    if (!(Test-Path "$env:ProgramW6432\Lenovo\SUHelper\suhelper.exe")) {
+        throw 'Could not confirm SU Helper installation. Check Lenovo deployment logs.'
+    }
 }
 Start-Process -FilePath $exe
