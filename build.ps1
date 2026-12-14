@@ -22,12 +22,14 @@ Copy-Item usb/Setup.ps1 out/delivery/
 if ($env:GITHUB_ACTIONS -eq 'true' -and $env:RUNNER_ENVIRONMENT -eq 'github-hosted') {
     $target = Join-Path $env:ProgramFiles 'WinKit'
     if (Test-Path $target) { throw 'Smoke test requires clean runner.' }
+    $env:WINUI_DIAGNOSTICS = "1"
     $setup = Start-Process .\out\delivery\WinKit-Setup.exe -Wait -PassThru -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-'
     if ($setup.ExitCode -ne 0) { throw "Setup failed: $($setup.ExitCode)" }
     try {
         if (!(Test-Path "$target\WinKit.exe")) { throw 'Missing installed GUI' }
         Invoke-Checked "$target\worker\WinKit.Worker.exe" @('test')
         Write-Host 'Silent install and installed worker verified'
+        Get-ChildItem $target -Filter "*.pri" -Recurse | Select-Object -ExpandProperty FullName
         $start = Get-Date
         $gui = Start-Process "$target\WinKit.exe" -PassThru -WorkingDirectory "$env:SystemRoot"
         try {
