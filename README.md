@@ -17,13 +17,29 @@ For a clean image without a working network adapter, add **only** approved extra
 
 PnPUtil stages the supplied INFs and installs applicable drivers. Join Wi-Fi if necessary. The local installer works offline. Online tasks still need connectivity and WinGet tasks need App Installer. If scripts are blocked by policy, use the installer directly or your managed deployment channel.
 
+## Version 0.2.0
+
+WinKit starts in GitHub Dark. The top-right switch selects Light and stores your preference in %LOCALAPPDATA%\WinKit\theme.txt. Windows contrast themes take priority at startup.
+
+**Windows Sandbox.** If the dashboard shows **Set up WinGet**, review the confirmation before continuing. This installs NuGet and Microsoft.WinGet.Client from PowerShell Gallery and runs Repair-WinGetPackageManager -AllUsers with UAC. Recheck the result before selecting packages. Sandbox has no Store by default. See [Microsoft’s Sandbox instructions](https://learn.microsoft.com/windows/package-manager/winget/#install-winget-on-windows-sandbox). Test OS updates and hardware on a full VM or pilot computer.
+
+**Driver scope.** Scan updates only previews the Windows Update Agent (WUA) pass. Matching offers are classified using driver class, hardware ID and manufacturer. Intel and AMD graphics are independent. AMD chipset is opt-in and covers System-class PCI VEN_1022 and ACPI AMDI/AMD0 offers. It does not install a complete chipset suite, RAID stack or vendor graphics control panel. Other supported device drivers include networking, Bluetooth, audio, input, camera and other display adapters. Only use the appropriate channels for your hardware.
+
+Manufacturer passes run separately, last, and are opt-in. They can include components you excluded from WUA. To run the manufacturer alone, clear WUA selections first. A pending restart defers the manufacturer task. Check vendor support for the specific model.
+
+| System | Driver source | Behaviour |
+| --- | --- | --- |
+| Dell | Dell Command Update | Installs Dell.CommandUpdate.Universal through WinGet if needed, then invokes the installed CLI for driver updates with automatic restart disabled. |
+| HP | [HP Image Assistant](https://ftp.hp.com/pub/caps-softpaq/cmit/HPIA.html) | Downloads HP 5.3.6, checks both [manifest hashes](https://github.com/microsoft/winget-pkgs/blob/master/manifests/h/HP/ImageAssistant/5.3.6/HP.ImageAssistant.installer.yaml), extracts temporarily and runs driver-only analysis and installation. Reports go to the administrator profile under WinKit/HP in local app data. |
+| Lenovo | Commercial Vantage / SU Helper | Requires the enterprise components described below. |
+
 ## What runs
 
 - The dashboard reads manufacturer and model from Windows. On Lenovo, select one Vantage edition. Store installs target the current user and use the msstore source silently. Store restrictions, licensing or a missing App Installer may prevent this. Avoid mixing editions. Installing Commercial Vantage alone does not deploy the separate SU Helper.
 - WinGet installs selected packages, then optionally upgrades all eligible community-source apps. These actions accept package/source agreements. Use only with authorization and review vendor licensing. Installers can still issue UAC prompts.
 - Windows Update uses the configured Windows Update Agent (WUA), including organization-managed sources. The preview scans only. Applying launches a separate administrator console. WinKit skips hidden items, unaccepted EULAs and interactive updates. Software must be automatically selected and non-browse-only. Opting into drivers includes optional matches in the [class list](Worker/Selection.cs). BIOS and firmware titles are filtered as an additional precaution. The filters cannot guarantee the contents of third-party packages.
 - Lenovo SU Helper is optional. Install [Lenovo's enterprise components](https://docs.lenovocdrt.com/guides/lcv/suhelper/) separately first. WinKit requests driver packages of reboot types 0 and 3 only, last in the queue. A successful request means queued. Verify actual completion in Commercial Vantage before restarting.
-- Logs are per user under %LOCALAPPDATA%\WinKit\Logs. Scan details and WinGet output are saved. Elevated worker item details are currently console-only. Logs may identify installed software. Review before sharing.
+- Logs are per user under %LOCALAPPDATA%\WinKit\Logs. Scan details and WinGet output are saved. Elevated GUI tasks write worker-PID.log under the administrator profile. WinKit copies the last 250 lines to the session log when both accounts match. If elevation uses a different account, inspect that account’s logs. Logs may identify installed software. Review before sharing.
 - Activation opens Windows Settings. Talon and Adobe repair are reference links only. No automatic debloating, activation bypass, registry changes or scheduled restart.
 
 ## Standalone diagnostics
@@ -37,7 +53,7 @@ Set-Location "$env:ProgramFiles\WinKit\worker"
 $LASTEXITCODE
 ~~~
 
-Other modes are drivers, both, lenovo and test. WUA exit codes are 0 for completed (possibly no eligible updates), 1 for exception, 5 for missing elevation, 20 for incomplete search, 21 for busy, 40 for item failures, 41 for failures plus pending restart, 64 for unsupported mode/platform and 3010 for restart required. Lenovo mode returns 66 for missing helper or the helper's own exit code.
+Other modes are drivers (all supported driver groups including AMD chipset), both, lenovo, hp, dell, probe and test. Probe initializes the WUA objects without installing anything. WUA exit codes are 0 for completed (possibly no eligible updates), 70 for exception, 5 for missing elevation, 20 for incomplete search, 21 for busy, 40 for item failures, 41 for failures plus pending restart, 64 for unsupported mode/platform and 3010 for restart required. Lenovo mode returns 66 for missing helper or the helper's own exit code.
 
 ## Develop
 

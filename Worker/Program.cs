@@ -9,7 +9,7 @@ internal static class Program
     static bool Admin => new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);
     static int Main(string[] args)
     {
-        if (Admin && args.Length == 1 && args[0] != "test")
+        if (args.Length == 2 && args[1] == "--log" && Admin)
         {
             try
             {
@@ -22,11 +22,22 @@ internal static class Program
             }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
+            args = [args[0]];
         }
         try
         {
             if (args.Length != 1) return 64;
             if (args[0] == "test") return Selection.Test();
+            if (args[0] == "probe")
+            {
+                dynamic session = Com("Microsoft.Update.Session");
+                session.ClientApplicationID = "WinKit";
+                dynamic searcher = session.CreateUpdateSearcher();
+                dynamic info = Com("Microsoft.Update.SystemInfo");
+                dynamic collection = Com("Microsoft.Update.UpdateColl");
+                Console.WriteLine($"Windows Update objects ready. Collection count: {collection.Count}");
+                return 0;
+            }
             if (args[0] == "scan") return Update(Plan.All, true);
             if (args[0].StartsWith("preview-") && int.TryParse(args[0][8..], out int mask) && mask is >= 0 and <= 31)
                 return Update((Plan)mask,true);
@@ -65,6 +76,7 @@ internal static class Program
 
     static int Update(Plan plan, bool preview)
     {
+        Console.WriteLine("Opening the Windows Update Agent…");
         dynamic info = Com("Microsoft.Update.SystemInfo");
         if (!preview && info.RebootRequired) return 3010;
         dynamic session = Com("Microsoft.Update.Session");
@@ -72,7 +84,11 @@ internal static class Program
         dynamic searcher = session.CreateUpdateSearcher();
         Console.WriteLine("Searching the configured Windows Update service...");
         dynamic results = searcher.Search("IsInstalled=0 and IsHidden=0");
-        if ((int)results.ResultCode != 2) return 20;
+        if ((int)results.ResultCode != 2)
+        {
+            Console.Error.WriteLine($"Incomplete Windows Update search: status {results.ResultCode}");
+            return 20;
+        }
         int failures = 0;
         int offered = results.Updates.Count;
         Console.WriteLine($"{offered} visible update(s)");

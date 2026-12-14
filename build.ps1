@@ -27,10 +27,11 @@ if ($env:GITHUB_ACTIONS -eq 'true' -and $env:RUNNER_ENVIRONMENT -eq 'github-host
     try {
         if (!(Test-Path "$target\WinKit.exe")) { throw 'Missing installed GUI' }
         Invoke-Checked "$target\worker\WinKit.Worker.exe" @('test')
+        Invoke-Checked "$target\worker\WinKit.Worker.exe" @('probe')
         Write-Host 'Silent install and installed worker verified'
         Get-ChildItem $target -Filter "*.pri" -Recurse | Select-Object -ExpandProperty FullName
         $start = Get-Date
-        $gui = Start-Process "$target\WinKit.exe" -PassThru -WorkingDirectory "$env:SystemRoot"
+        $gui = Start-Process "$target\WinKit.exe" -ArgumentList "--test-theme" -PassThru -WorkingDirectory "$env:SystemRoot"
         try {
             $ready = $false
             for ($i = 0; $i -lt 40; $i++) {
@@ -53,6 +54,7 @@ if ($env:GITHUB_ACTIONS -eq 'true' -and $env:RUNNER_ENVIRONMENT -eq 'github-host
             $trace = Get-Content "$env:LOCALAPPDATA\WinKit\Logs\startup.log"
             $trace | Write-Host
             if (!($trace -match "\[$($gui.Id)\] Dashboard loaded")) { throw 'Dashboard never loaded' }
+            if (!($trace -match "\[$($gui.Id)\] Theme switch passed")) { throw 'Theme switch failed' }
             Write-Host "Responsive installed GUI: $($gui.MainWindowTitle)"
         } finally {
             if (!$gui.HasExited) {

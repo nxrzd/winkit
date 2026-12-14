@@ -108,8 +108,8 @@ internal sealed partial class Dashboard : Window
             tasks.Children.Add(factory);
             tasks.Children.Add(Label("Downloads the vendor utility if needed. This separate pass can include graphics and chipset drivers.",13));
         }
+        tools.Children.Add(Label("Optional software", 20));
         tools.Children.Add(apps);
-        tools.Children.Add(Label("Optional software", 21));
         foreach (var (name,id) in new[] { ("Revo Uninstaller","RevoUninstaller.RevoUninstaller"), ("DiskGenius","Eassos.DiskGenius"), ("7-Zip","7zip.7zip"), ("Git","Git.Git"), ("PowerToys","Microsoft.PowerToys") })
         {
             var check = Choice(name);
@@ -132,9 +132,19 @@ internal sealed partial class Dashboard : Window
         logs.Click += (_,_) => { try { Directory.CreateDirectory(logDir); Process.Start(new ProcessStartInfo(logDir){UseShellExecute=true}); } catch(Exception e){ Log(e.Message); } };
         scan.Click += async (_,_) => await Execute(true, tools);
         run.Click += async (_,_) => await Execute(false, tools);
-        page.Loaded += (_,_) => Startup.Write("Dashboard loaded");
-        Startup.Write("Attaching dashboard");
         var scroll = new ScrollViewer { Content = page };
+        page.Loaded += (_,_) =>
+        {
+            Startup.Write("Dashboard loaded");
+            if (Environment.GetCommandLineArgs().Contains("--test-theme"))
+            {
+                toggle.IsOn=false;
+                if (scroll.RequestedTheme != ElementTheme.Light) return;
+                toggle.IsOn=true;
+                if (scroll.RequestedTheme == ElementTheme.Dark) Startup.Write("Theme switch passed");
+            }
+        };
+        Startup.Write("Attaching dashboard");
         Theme(scroll,toggle,left,right,device,logs);
         Content = scroll;
         status.Text = "Ready. Scan first to review Windows Update offers.";
@@ -153,6 +163,7 @@ internal sealed partial class Dashboard : Window
     async Task<int> Launch(string file, string arguments, bool admin = false)
     {
         Log($"{Path.GetFileName(file)} {arguments}");
+        if (admin && file == worker) arguments += " --log";
         var start = new ProcessStartInfo(file, arguments)
         {
             UseShellExecute = admin, CreateNoWindow = !admin,

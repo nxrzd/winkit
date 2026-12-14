@@ -16,3 +16,10 @@
 - [ ] Exercise zero updates, one software update, one driver, EULA skipped, offline, failed download, partial install, busy service, restart and repeat scan. Confirm no forced restart.
 - [ ] Add durable elevated per-item logs, resumption, single-instance enforcement and an interactive GUI smoke test. Validate multi-monitor and display scaling.
 - [ ] Sign binaries and installer, verify publisher and publish a versioned release. Validate the manifest with WinGet, submit to microsoft/winget-pkgs and verify a clean install before using Setup.ps1 -UsePublishedPackage. Future ID is nxrzd.WinKit.
+
+## 0.2.0 pilots
+
+- [ ] Verify WinGet repair on a fresh Windows Sandbox session, install 7-Zip alone, then check Windows Update separately.
+- [ ] Confirm contrast and layout at 125% and 150% scaling, then restart and verify theme persistence.
+- [ ] On supported Dell and HP business PCs, compare results with the vendor UI, including no updates, offline, pending restart and unsupported model handling.
+- [ ] On Intel/AMD hybrid graphics and Ryzen devices, confirm actual WUA IDs, vendor classification and skipped firmware before installing.
