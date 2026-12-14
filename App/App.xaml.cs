@@ -9,11 +9,25 @@ namespace WinKit;
 public partial class App : Application
 {
     Window? window;
-    public App() => InitializeComponent();
+    public App()
+    {
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => Startup.Write($"CLR failure: {e.ExceptionObject}");
+        UnhandledException += (_, e) => Startup.Write($"XAML failure: {e.Message} {e.Exception}");
+        Startup.Write($"Starting {typeof(App).Assembly.GetName().Version} on {Environment.OSVersion.Version}");
+        try { InitializeComponent(); }
+        catch (Exception e) { Startup.Write($"Resources: {e}"); throw; }
+        Startup.Write("Resources loaded");
+    }
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-        window = new Dashboard();
-        window.Activate();
+        try
+        {
+            Startup.Write("Creating window");
+            window = new Dashboard();
+            window.Activate();
+            Startup.Write("Activated");
+        }
+        catch (Exception e) { Startup.Write($"Launch failed: {e}"); throw; }
     }
 }
 
@@ -42,10 +56,10 @@ internal sealed class Dashboard : Window
     public Dashboard()
     {
         Title = "WinKit   /   PC setup";
-        SystemBackdrop = new MicaBackdrop();
+        Startup.Write("Creating dashboard controls");
         AppWindow.Resize(new Windows.Graphics.SizeInt32(1000, 940));
         var page = new StackPanel { Margin = new Thickness(32,20,32,24), Spacing = 12, MaxWidth = 1000 };
-        Content = new ScrollViewer { Content = page };
+
         page.Children.Add(Label("WinKit", 32));
         page.Children.Add(Label($"{Field("SystemManufacturer")}  {Field("SystemVersion")}  {Field("SystemProductName")}   /   Windows build {Environment.OSVersion.Version.Build}   /   x64", 16));
         var columns = new Grid { ColumnSpacing = 24 };
@@ -78,14 +92,17 @@ internal sealed class Dashboard : Window
         tools.Children.Add(links);
         page.Children.Add(Label("WinGet tasks accept source and package agreements. Only select software and upgrades you’re authorized to install. WinKit never schedules a restart."));
         var actions = Row();
-        run.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
+
         var logs = new Button { Content = "Open logs" };
         actions.Children.Add(run); actions.Children.Add(scan); actions.Children.Add(logs);
         page.Children.Add(actions); page.Children.Add(bar); page.Children.Add(status); page.Children.Add(output);
         logs.Click += (_,_) => { try { Directory.CreateDirectory(logDir); Process.Start(new ProcessStartInfo(logDir){UseShellExecute=true}); } catch(Exception e){ Log(e.Message); } };
         scan.Click += async (_,_) => await Execute(true, tools);
         run.Click += async (_,_) => await Execute(false, tools);
-        Log("Scan first to preview Windows Update offers. Optional software updates require manual review.");
+        page.Loaded += (_,_) => Startup.Write("Dashboard loaded");
+        Startup.Write("Attaching dashboard");
+        Content = new ScrollViewer { Content = page };
+        status.Text = "Ready. Scan first to review Windows Update offers.";
     }
 
     void Log(string line)
@@ -93,7 +110,7 @@ internal sealed class Dashboard : Window
         string entry = $"[{DateTime.Now:T}] {line}\r\n";
         string content = output.Text + entry;
         output.Text = content.Length > 16000 ? content[^16000..] : content;
-        output.Select(output.Text.Length,0);
+
         try { Directory.CreateDirectory(logDir); File.AppendAllText(Path.Combine(logDir,logName),entry); }
         catch (Exception e) { output.Text += "Cannot write log: " + e.Message; }
     }

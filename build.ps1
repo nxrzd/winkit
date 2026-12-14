@@ -49,6 +49,9 @@ if ($env:GITHUB_ACTIONS -eq 'true' -and $env:RUNNER_ENVIRONMENT -eq 'github-host
                 Get-Content "$env:LOCALAPPDATA\WinKit\Logs\startup.log" -ErrorAction SilentlyContinue | Write-Host
                 throw "Dashboard launch failed. Exit code $($gui.ExitCode)"
             }
+            $trace = Get-Content "$env:LOCALAPPDATA\WinKit\Logs\startup.log"
+            $trace | Write-Host
+            if (!($trace -match "\[$($gui.Id)\] Dashboard loaded")) { throw 'Dashboard never loaded' }
             Write-Host "Responsive installed GUI: $($gui.MainWindowTitle)"
         } finally {
             if (!$gui.HasExited) {
