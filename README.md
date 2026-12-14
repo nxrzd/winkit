@@ -1,0 +1,52 @@
+# WinKit
+
+Native Windows 11 x64 setup assistant for technicians. This is an unsigned engineering preview. Start on a disposable VM or spare ThinkPad and follow [the pilot checklist](CHECKLIST.md). No public WinGet listing yet.
+
+## Get the installer
+
+1. Open [Windows builds](https://github.com/nxrzd/winkit/actions/workflows/windows.yml). Sign in and select a successful build of main.
+2. Download the **WinKit-windows-x64** artifact. Extract the entire ZIP to a trusted USB drive. The installer includes the x64 .NET and Windows App SDK runtimes. No Git or SDK is required on the target.
+3. Launch WinKit-Setup.exe, or run the adjacent Setup.ps1 from a normal x64 Windows PowerShell session. Approve UAC when asked. Keep the EXE, SHA-256 file and script together. The checksum detects corruption only. Verify the release source independently.
+4. Select **Scan updates**. Review the offers, choose tasks and use **Run selected**. Reboot manually when requested and repeat the scan.
+
+For a clean image without a working network adapter, add **only** approved extracted Ethernet and Wi-Fi driver packages under a Drivers subdirectory beside Setup.ps1. Run the following from the extracted folder.
+
+~~~powershell
+.\Setup.ps1 -InstallNetworkDrivers
+~~~
+
+PnPUtil stages the supplied INFs and installs applicable drivers. Join Wi-Fi if necessary. The local installer works offline. Online tasks still need connectivity and WinGet tasks need App Installer. If scripts are blocked by policy, use the installer directly or your managed deployment channel.
+
+## What runs
+
+- The dashboard reads manufacturer and model from Windows. On Lenovo, select one Vantage edition. Store installs target the current user and use the msstore source silently. Store restrictions, licensing or a missing App Installer may prevent this. Avoid mixing editions. Installing Commercial Vantage alone does not deploy the separate SU Helper.
+- WinGet installs selected packages, then optionally upgrades all eligible community-source apps. These actions accept package/source agreements. Use only with authorization and review vendor licensing. Installers can still issue UAC prompts.
+- Windows Update uses the configured Windows Update Agent (WUA), including organization-managed sources. The preview scans only. Applying launches a separate administrator console. WinKit skips hidden items, unaccepted EULAs and interactive updates. Software must be automatically selected and non-browse-only. Opting into drivers includes optional matches in the [class list](Worker/Selection.cs). BIOS and firmware titles are filtered as an additional precaution. The filters cannot guarantee the contents of third-party packages.
+- Lenovo SU Helper is optional. Install [Lenovo's enterprise components](https://docs.lenovocdrt.com/guides/lcv/suhelper/) separately first. WinKit requests driver packages of reboot types 0 and 3 only, last in the queue. A successful request means queued. Verify actual completion in Commercial Vantage before restarting.
+- Logs are per user under %LOCALAPPDATA%\WinKit\Logs. Scan details and WinGet output are saved. Elevated worker item details are currently console-only. Logs may identify installed software. Review before sharing.
+- Activation opens Windows Settings. Talon and Adobe repair are reference links only. No automatic debloating, activation bypass, registry changes or scheduled restart.
+
+## Standalone diagnostics
+
+Run from the installed worker directory. Apply modes require an elevated terminal. Use the console to retain per-update HRESULTs when troubleshooting.
+
+~~~powershell
+Set-Location "$env:ProgramFiles\WinKit\worker"
+.\WinKit.Worker.exe scan
+.\WinKit.Worker.exe software
+$LASTEXITCODE
+~~~
+
+Other modes are drivers, both, lenovo and test. WUA exit codes are 0 for completed (possibly no eligible updates), 1 for exception, 5 for missing elevation, 20 for incomplete search, 21 for busy, 40 for item failures, 41 for failures plus pending restart, 64 for unsupported mode/platform and 3010 for restart required. Lenovo mode returns 66 for missing helper or the helper's own exit code.
+
+## Develop
+
+On Windows 11 x64 install .NET 10 SDK, the Visual Studio WinUI workload and Inno Setup 6. Run from the repository root.
+
+~~~powershell
+.\build.ps1
+~~~
+
+The script recreates out/, publishes the UI and worker, runs offline eligibility tests, parses the USB script and packages out/delivery. GitHub Actions follows the same path. No CI job installs drivers or Windows updates. Use Settings > Apps to uninstall. Separately installed programs and user logs remain.
+
+The existing [windate](https://github.com/nxrzd/windate), [WinPatch](https://github.com/nxrzd/WinPatch) and [accpatch](https://github.com/nxrzd/accpatch) projects stay independent. This preview implements Windows Update and WinGet operations directly. It does not fetch or run scripts from mutable Git branches.
