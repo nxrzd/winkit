@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['App/**', 'Worker/**', 'build.ps1', 'setup.iss', 'usb/**', 'Directory.Build.props']
+    paths: ['Hardware.cs', 'App/**', 'Worker/**', 'build.ps1', 'setup.iss', 'usb/**', 'Directory.Build.props']
   pull_request:
 permissions:
   contents: read

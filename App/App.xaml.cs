@@ -31,21 +31,24 @@ public partial class App : Application
     }
 }
 
-internal sealed class Dashboard : Window
+internal sealed partial class Dashboard : Window
 {
     const string Bios = @"HKEY_LOCAL_MACHINE\HARDWARE\DESCRIPTION\System\BIOS";
     static string Field(string key) => Registry.GetValue(Bios, key, "")?.ToString() ?? "";
-    readonly bool lenovo = Field("SystemManufacturer").Contains("Lenovo", StringComparison.OrdinalIgnoreCase);
+    readonly string vendor = Hardware.Current;
+    readonly StackPanel references = new() { Spacing=0 };
+    readonly CheckBox intel = Choice("Intel graphics", true), amd = Choice("AMD Radeon graphics",true), chipset = Choice("AMD chipset devices");
+    readonly CheckBox factory = Choice("Manufacturer drivers");
     readonly string worker = Path.Combine(AppContext.BaseDirectory, "worker", "WinKit.Worker.exe");
     readonly string logDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WinKit", "Logs");
     readonly string logName = DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".log";
     readonly StackPanel tasks = new() { Spacing = 6 };
-    readonly TextBox output = new() { IsReadOnly = true, AcceptsReturn = true, Height = 195, FontFamily = new FontFamily("Consolas"), TextWrapping = TextWrapping.Wrap };
+    readonly TextBox output = new() { IsReadOnly = true, AcceptsReturn = true, Height = 160, PlaceholderText = "Task output will appear here.", FontFamily = new FontFamily("Consolas"), TextWrapping = TextWrapping.Wrap };
     readonly ProgressBar bar = new() { Height = 4 };
     readonly TextBlock status = new() { Text = "Ready", TextWrapping = TextWrapping.Wrap };
     readonly Button run = new() { Content = "Run selected" };
     readonly Button scan = new() { Content = "Scan updates" };
-    readonly CheckBox software = Choice("Windows updates", true), drivers = Choice("Hardware drivers via Windows Update", true);
+    readonly CheckBox software = Choice("Windows updates", true), drivers = Choice("Other supported device drivers", true);
     readonly CheckBox apps = Choice("Upgrade installed apps via WinGet");
     readonly CheckBox oem = Choice("Request Lenovo driver updates via SU Helper");
     readonly ComboBox vantage = new() { MinWidth = 265 };
@@ -60,25 +63,52 @@ internal sealed class Dashboard : Window
         AppWindow.Resize(new Windows.Graphics.SizeInt32(1000, 940));
         var page = new StackPanel { Margin = new Thickness(32,20,32,24), Spacing = 12, MaxWidth = 1000 };
 
-        page.Children.Add(Label("WinKit", 32));
-        page.Children.Add(Label($"{Field("SystemManufacturer")}  {Field("SystemVersion")}  {Field("SystemProductName")}   /   Windows build {Environment.OSVersion.Version.Build}   /   x64", 16));
-        var columns = new Grid { ColumnSpacing = 24 };
+        var heading = new Grid();
+        var toggle = new ToggleSwitch { OnContent="GitHub Dark", OffContent="Light", HorizontalAlignment=HorizontalAlignment.Right };
+        heading.Children.Add(Label("WinKit", 30));
+        heading.Children.Add(toggle);
+        page.Children.Add(heading);
+        bool lenovo = vendor=="lenovo";
+        var device = Label($"{Field("SystemManufacturer")}  {Field("SystemVersion")}  {Field("SystemProductName")}   /   Windows build {Environment.OSVersion.Version.Build}   /   x64", 14);
+        page.Children.Add(device);
+        var columns = new Grid { ColumnSpacing = 16, RowSpacing=12 };
         columns.ColumnDefinitions.Add(new ColumnDefinition());
         columns.ColumnDefinitions.Add(new ColumnDefinition());
         var tools = new StackPanel { Spacing = 6 };
-        Grid.SetColumn(tools, 1);
-        columns.Children.Add(tasks);
-        columns.Children.Add(tools);
+        var left=Card(tasks);
+        var right=Card(tools);
+        columns.RowDefinitions.Add(new RowDefinition { Height=GridLength.Auto });
+        columns.RowDefinitions.Add(new RowDefinition { Height=GridLength.Auto });
+        columns.Children.Add(left); columns.Children.Add(right);
+        Grid.SetColumn(right,1);
+        columns.SizeChanged += (_,e) => {
+            bool narrow=e.NewSize.Width < 740;
+            Grid.SetColumn(right,narrow ? 0 : 1);
+            Grid.SetRow(right,narrow ? 1 : 0);
+            Grid.SetColumnSpan(left,narrow ? 2 : 1);
+            Grid.SetColumnSpan(right,narrow ? 2 : 1);
+        };
         page.Children.Add(columns);
-        tasks.Children.Add(Label("Maintenance", 21));
-        foreach (var c in new[] {software, drivers, apps}) tasks.Children.Add(c);
-        tasks.Children.Add(Label("Lenovo", 18));
-        foreach (string name in new[] {"Skip Vantage","Commercial Vantage","Lenovo Vantage"}) vantage.Items.Add(name);
-        vantage.SelectedIndex = 0;
-        vantage.IsEnabled = oem.IsEnabled = lenovo;
-        tasks.Children.Add(vantage);
-        tasks.Children.Add(oem);
-        tasks.Children.Add(Label(lenovo ? "SU Helper requires a separate enterprise installation." : "Unavailable on this manufacturer."));
+        tasks.Children.Add(Label("Windows Update", 20));
+        foreach (var c in new[] {software, drivers, intel, amd, chipset}) tasks.Children.Add(c);
+        tasks.Children.Add(Label("Only applicable offers from Windows Update are eligible.",13));
+        if (lenovo)
+        {
+            tasks.Children.Add(Label("Lenovo",18));
+            foreach (string name in new[] {"Skip Vantage","Commercial Vantage","Lenovo Vantage"}) vantage.Items.Add(name);
+            vantage.SelectedIndex = 0;
+            tasks.Children.Add(vantage);
+            tasks.Children.Add(oem);
+            tasks.Children.Add(Label("SU Helper requires a separate enterprise installation.",13));
+        }
+        if (vendor is "dell" or "hp")
+        {
+            factory.Content = vendor=="hp" ? "HP Image Assistant drivers" : "Dell Command Update drivers";
+            tasks.Children.Add(Label("Manufacturer updates",18));
+            tasks.Children.Add(factory);
+            tasks.Children.Add(Label("Downloads the vendor utility if needed. This separate pass can include graphics and chipset drivers.",13));
+        }
+        tools.Children.Add(apps);
         tools.Children.Add(Label("Optional software", 21));
         foreach (var (name,id) in new[] { ("Revo Uninstaller","RevoUninstaller.RevoUninstaller"), ("DiskGenius","Eassos.DiskGenius"), ("7-Zip","7zip.7zip"), ("Git","Git.Git"), ("PowerToys","Microsoft.PowerToys") })
         {
@@ -86,22 +116,27 @@ internal sealed class Dashboard : Window
             packages.Add(check,id);
             tools.Children.Add(check);
         }
-        var links = Row();
+        var links = references;
         foreach (var (name,uri) in new[] { ("Activation","ms-settings:activation"), ("Talon docs","https://github.com/ravendevteam/talon"), ("Adobe repair","https://github.com/nxrzd/accpatch") })
-            links.Children.Add(new HyperlinkButton { Content = name, NavigateUri = new Uri(uri) });
+            links.Children.Add(new HyperlinkButton { Padding = new Thickness(0,4,0,4), Content = name, NavigateUri = new Uri(uri) });
         tools.Children.Add(links);
         page.Children.Add(Label("WinGet tasks accept source and package agreements. Only select software and upgrades you’re authorized to install. WinKit never schedules a restart."));
         var actions = Row();
 
         var logs = new Button { Content = "Open logs" };
         actions.Children.Add(run); actions.Children.Add(scan); actions.Children.Add(logs);
+        repair.Visibility=Winget()==null ? Visibility.Visible : Visibility.Collapsed;
+        repair.Click += async (_,_) => await Repair();
+        page.Children.Add(repair);
         page.Children.Add(actions); page.Children.Add(bar); page.Children.Add(status); page.Children.Add(output);
         logs.Click += (_,_) => { try { Directory.CreateDirectory(logDir); Process.Start(new ProcessStartInfo(logDir){UseShellExecute=true}); } catch(Exception e){ Log(e.Message); } };
         scan.Click += async (_,_) => await Execute(true, tools);
         run.Click += async (_,_) => await Execute(false, tools);
         page.Loaded += (_,_) => Startup.Write("Dashboard loaded");
         Startup.Write("Attaching dashboard");
-        Content = new ScrollViewer { Content = page };
+        var scroll = new ScrollViewer { Content = page };
+        Theme(scroll,toggle,left,right,device,logs);
+        Content = scroll;
         status.Text = "Ready. Scan first to review Windows Update offers.";
     }
 
@@ -131,41 +166,63 @@ internal sealed class Dashboard : Window
         }
         if (!admin) await Task.WhenAll(Pump(p.StandardOutput),Pump(p.StandardError));
         await p.WaitForExitAsync();
+        if (admin && file==worker)
+        {
+            var trace = Path.Combine(logDir,$"worker-{p.Id}.log");
+            if (File.Exists(trace)) {
+                foreach (var line in File.ReadLines(trace).TakeLast(250)) Log(line);
+            } else Log("Check the administrator account’s WinKit Logs folder for worker details.");
+        }
         Log($"Exit {p.ExitCode} (0x{p.ExitCode:X8})");
         return p.ExitCode;
     }
 
     async Task Execute(bool preview, StackPanel tools)
     {
-        run.IsEnabled = scan.IsEnabled = tasks.IsHitTestVisible = tools.IsHitTestVisible = false;
+        repair.IsEnabled = run.IsEnabled = scan.IsEnabled = tasks.IsHitTestVisible = tools.IsHitTestVisible = false;
         bar.IsIndeterminate = true;
         try
         {
-            bool sw = software.IsChecked == true, hw = drivers.IsChecked == true;
-            bool request = lenovo && oem.IsChecked == true;
+            Plan plan = Plan.None;
+            if (software.IsChecked==true) plan |= Plan.Software;
+            if (drivers.IsChecked==true) plan |= Plan.General;
+            if (intel.IsChecked==true) plan |= Plan.IntelGraphics;
+            if (amd.IsChecked==true) plan |= Plan.AmdGraphics;
+            if (chipset.IsChecked==true) plan |= Plan.AmdChipset;
+            bool lenovo = vendor=="lenovo";
+            bool request = lenovo ? oem.IsChecked==true : factory.IsChecked==true;
             var queue = new List<string>();
             if (lenovo && vantage.SelectedIndex > 0)
                 queue.Add("install -e --source msstore --id " + (vantage.SelectedIndex == 1 ? "9NR5B8GVVM13" : "9WZDNCRFJ4MV"));
             foreach (var (check,id) in packages)
                 if (check.IsChecked == true) queue.Add("install -e --source winget --id " + id);
             if (apps.IsChecked == true) queue.Add("upgrade --all --source winget");
-            if (!preview && !sw && !hw && !request && queue.Count == 0) { status.Text = "Select a task first."; return; }
+            if (!preview && plan==Plan.None && !request && queue.Count == 0) { status.Text = "Select a task first."; return; }
+            if (request && vendor=="dell" && Hardware.DellTool==null)
+                queue.Add("install -e --source winget --id Dell.CommandUpdate.Universal");
+            string? winget = Winget();
+            if (!preview && queue.Count>0 && winget==null)
+            {
+                repair.Visibility=Visibility.Visible;
+                status.Text="WinGet is missing. Select Set up WinGet or deselect WinGet tasks. Nothing was changed.";
+                return;
+            }
             int failed = 0;
             if (!preview) foreach (var cmd in queue)
             {
                 status.Text = cmd;
                 try
                 {
-                    int result = await Launch("winget.exe",cmd + " --silent --disable-interactivity --accept-source-agreements --accept-package-agreements");
+                    int result = await Launch(winget!,cmd + " --silent --disable-interactivity --accept-source-agreements --accept-package-agreements");
                     if (result == unchecked((int)0x8A15002B)) Log("No applicable upgrade.");
                     else if (result != 0) failed++;
                 }
                 catch (Exception e) { Log(e.Message); failed++; }
             }
-            if (preview || sw || hw)
+            if (preview || plan!=Plan.None)
             {
-                status.Text = preview ? "Scanning Windows Update…" : "Applying eligible updates. See the administrator console for individual results.";
-                int code = await Launch(worker, preview ? "scan" : sw && hw ? "both" : sw ? "software" : "drivers", !preview);
+                status.Text = preview ? "Scanning Windows Update…" : "Applying eligible updates. Results will appear here when the worker finishes.";
+                int code = await Launch(worker, (preview ? "preview-" : "apply-") + (int)plan, !preview);
                 if (code is 3010 or 41)
                 {
                     status.Text = $"Restart required. Run again after restart. Earlier errors: {failed + (code == 41 ? 1 : 0)}. Remaining tasks deferred.";
@@ -176,10 +233,24 @@ internal sealed class Dashboard : Window
             string extra = "";
             if (!preview && request)
             {
-                status.Text = "Requesting Lenovo drivers…";
-                int code = await Launch(worker,"lenovo",true);
-                if (code != 0) { failed++; extra = code == 66 ? " SU Helper missing." : $" SU Helper returned {code}."; }
-                else extra = " Lenovo job requested. Check Vantage for completion.";
+                status.Text = $"Running {vendor.ToUpperInvariant()} driver utility…";
+                int code = await Launch(worker,vendor,true);
+                if (code == 3010 || (vendor=="dell" && code is 1 or 5))
+                    extra = " Restart required. Scan again after restarting.";
+                else if ((vendor=="dell" && code==500) || (vendor=="hp" && code==256))
+                    extra = " No manufacturer updates offered.";
+                else if (code!=0)
+                {
+                    failed++;
+                    extra = code switch {
+                        66 => " Manufacturer utility missing.",
+                        67 => " HP file checksum mismatch or missing file. Stopped.",
+                        68 => " HP extraction failed.",
+                        3011 => " Some HP drivers need manual installation.",
+                        _ => $" {vendor.ToUpperInvariant()} worker returned {code}. Check the logs."
+                    };
+                }
+                else extra = lenovo ? " Lenovo job requested. Check Vantage for completion." : " Manufacturer driver pass complete.";
             }
             status.Text = (preview ? "Scan complete." : $"Queue finished. Failed tasks: {failed}.") + extra;
         }
@@ -187,7 +258,7 @@ internal sealed class Dashboard : Window
         finally
         {
             Log(status.Text);
-            run.IsEnabled = scan.IsEnabled = tasks.IsHitTestVisible = tools.IsHitTestVisible = true;
+            repair.IsEnabled = run.IsEnabled = scan.IsEnabled = tasks.IsHitTestVisible = tools.IsHitTestVisible = true;
             bar.IsIndeterminate = false;
         }
     }

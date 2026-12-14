@@ -1,3 +1,4 @@
+using WinKit;
 using System.Diagnostics;
 using System.Security.Principal;
 using Microsoft.Win32;
@@ -6,28 +7,48 @@ internal static class Program
 {
     static dynamic Com(string name) => Activator.CreateInstance(Type.GetTypeFromProgID(name, true)!)!;
     static bool Admin => new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);
-    static bool Lenovo => Registry.GetValue(@"HKEY_LOCAL_MACHINE\HARDWARE\DESCRIPTION\System\BIOS",
-        "SystemManufacturer", "")?.ToString()?.Contains("Lenovo", StringComparison.OrdinalIgnoreCase) == true;
-
     static int Main(string[] args)
     {
+        if (Admin && args.Length == 1 && args[0] != "test")
+        {
+            try
+            {
+                var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"WinKit","Logs");
+                Directory.CreateDirectory(folder);
+                var writer = new StreamWriter(Path.Combine(folder,$"worker-{Environment.ProcessId}.log")) { AutoFlush=true };
+                Console.SetOut(writer);
+                Console.SetError(writer);
+                Console.WriteLine($"{DateTime.Now:O} | {args[0]}");
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
         try
         {
             if (args.Length != 1) return 64;
             if (args[0] == "test") return Selection.Test();
-            if (args[0] == "scan") return Update("scan");
+            if (args[0] == "scan") return Update(Plan.All, true);
+            if (args[0].StartsWith("preview-") && int.TryParse(args[0][8..], out int mask) && mask is >= 0 and <= 31)
+                return Update((Plan)mask,true);
             if (!Admin) return 5;
+            if (args[0].StartsWith("apply-") && int.TryParse(args[0][6..], out int bits) && bits is > 0 and <= 31)
+                return Update((Plan)bits,false);
+            if (args[0] == Hardware.Current && args[0].Length > 0 && Com("Microsoft.Update.SystemInfo").RebootRequired) return 3010;
             return args[0] switch
             {
-                "software" or "drivers" or "both" => Update(args[0]),
-                "lenovo" when Lenovo => RequestLenovo(),
+                "software" => Update(Plan.Software,false),
+                "drivers" => Update(Plan.All & ~Plan.Software,false),
+                "both" => Update(Plan.All,false),
+                "hp" when Hardware.Current == "hp" => Vendors.Hp(),
+                "dell" when Hardware.Current == "dell" => Vendors.Dell(),
+                "lenovo" when Hardware.Current == "lenovo" => RequestLenovo(),
                 _ => 64
             };
         }
         catch (Exception ex)
         {
-            Console.Error.WriteLine($"0x{ex.HResult:X8} {ex.Message}");
-            return 1;
+            Console.Error.WriteLine($"0x{ex.HResult:X8} {ex}");
+            return 70;
         }
     }
 
@@ -42,10 +63,10 @@ internal static class Program
         return p.ExitCode;
     }
 
-    static int Update(string mode)
+    static int Update(Plan plan, bool preview)
     {
         dynamic info = Com("Microsoft.Update.SystemInfo");
-        if (mode != "scan" && info.RebootRequired) return 3010;
+        if (!preview && info.RebootRequired) return 3010;
         dynamic session = Com("Microsoft.Update.Session");
         session.ClientApplicationID = "WinKit";
         dynamic searcher = session.CreateUpdateSearcher();
@@ -66,9 +87,12 @@ internal static class Program
                 bool optional = u.BrowseOnly || !u.AutoSelectOnWebSites;
                 bool interactive = u.InstallationBehavior.CanRequestUserInput;
                 bool accepted = u.EulaAccepted;
-                bool eligible = Selection.Allowed(mode, driver, cls, optional, interactive, accepted, title);
-                Console.WriteLine($"{(eligible ? "Eligible" : "Review")} | {(driver ? cls : "Software")} | {title}");
-                if (mode == "scan" || !eligible) continue;
+                string hardware = driver ? Convert.ToString(u.DriverHardwareID) ?? "" : "";
+                string vendor = driver ? Convert.ToString(u.DriverManufacturer) ?? "" : "";
+                var category = driver ? Selection.Category(cls,hardware,vendor) : Plan.Software;
+                bool eligible = Selection.Allowed(plan,category,optional,interactive,accepted,title);
+                Console.WriteLine($"{(eligible ? "Eligible" : "Review")} | {category} {cls} | {title}");
+                if (preview || !eligible) continue;
 
                 dynamic collection = Com("Microsoft.Update.UpdateColl");
                 collection.Add(u);
@@ -95,7 +119,7 @@ internal static class Program
             catch (Exception ex)
             {
                 failures++;
-                Console.Error.WriteLine($"Item {i + 1} | 0x{ex.HResult:X8} {ex.Message}");
+                Console.Error.WriteLine($"Item {i + 1} | 0x{ex.HResult:X8} {ex}");
             }
         }
         if (failures > 0) return 40;
