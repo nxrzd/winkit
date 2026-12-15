@@ -144,15 +144,17 @@ internal sealed partial class Dashboard : Window
                 if (scroll.RequestedTheme == ElementTheme.Dark) Startup.Write("Theme switch passed");
                 // Fill the output box past its height and confirm it follows the newest line.
                 for (int i = 1; i <= 40; i++) Log($"Smoke test line {i}");
-                var view = outputScroll;
-                if (view == null) { Startup.Write("Log scroll failed: no scroll viewer"); return; }
-                bool reported = false;
-                view.ViewChanged += (_,_) =>
+                var timer = DispatcherQueue.CreateTimer();
+                timer.Interval = TimeSpan.FromSeconds(2);
+                timer.IsRepeating = false;
+                timer.Tick += (_,_) =>
                 {
-                    if (reported || view.VerticalOffset <= 0) return;
-                    reported = true;
-                    Startup.Write($"Log scroll passed at {view.VerticalOffset:0} of {view.ScrollableHeight:0}");
+                    var view = outputScroll;
+                    if (view == null) { Startup.Write("Log scroll failed: no scroll viewer"); return; }
+                    bool bottom = view.ScrollableHeight > 0 && view.VerticalOffset >= view.ScrollableHeight - 1;
+                    Startup.Write($"Log scroll {(bottom ? "passed" : "failed")} at {view.VerticalOffset:0} of {view.ScrollableHeight:0}, extent {view.ExtentHeight:0}, viewport {view.ViewportHeight:0}");
                 };
+                timer.Start();
             }
         };
         ScrollViewer.SetVerticalScrollBarVisibility(output,ScrollBarVisibility.Auto);
@@ -175,16 +177,23 @@ internal sealed partial class Dashboard : Window
 
     // A TextBox stays at the top when its text is replaced, which hides the newest output of a long task.
     ScrollViewer? outputScroll;
+    bool scrollQueued;
     void ScrollLog()
     {
-        try
+        // Wait for the pending layout pass so the new extent is known, and coalesce bursts of lines into one scroll.
+        if (scrollQueued) return;
+        scrollQueued = DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
-            outputScroll ??= Descendant<ScrollViewer>(output);
-            if (outputScroll == null) return;
-            output.UpdateLayout();
-            outputScroll.ChangeView(null,outputScroll.ScrollableHeight,null,true);
-        }
-        catch (Exception e) { Startup.Write($"Log scroll: {e.Message}"); }
+            scrollQueued = false;
+            try
+            {
+                outputScroll ??= Descendant<ScrollViewer>(output);
+                if (outputScroll == null) return;
+                outputScroll.UpdateLayout();
+                outputScroll.ChangeView(null,outputScroll.ScrollableHeight,null,true);
+            }
+            catch (Exception e) { Startup.Write($"Log scroll: {e.Message}"); }
+        });
     }
 
     static T? Descendant<T>(DependencyObject root) where T : DependencyObject
