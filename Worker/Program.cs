@@ -1,6 +1,7 @@
 using WinKit;
 using System.Diagnostics;
 using System.Security.Principal;
+using System.Text;
 using Microsoft.Win32;
 
 internal static class Program
@@ -11,18 +12,28 @@ internal static class Program
     {
         if (args.Length == 2 && args[1] == "--log" && Admin)
         {
+            // Elevated GUI tasks run in their own console. Mirror everything to a per-process log the dashboard can
+            // read back, and keep writing to the console so the technician can watch progress.
             try
             {
                 var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"WinKit","Logs");
                 Directory.CreateDirectory(folder);
                 var writer = new StreamWriter(Path.Combine(folder,$"worker-{Environment.ProcessId}.log")) { AutoFlush=true };
-                Console.SetOut(writer);
-                Console.SetError(writer);
-                Console.WriteLine($"{DateTime.Now:O} | {args[0]}");
+                Console.SetOut(new Tee(Console.Out,writer));
+                Console.SetError(new Tee(Console.Error,writer));
+                writer.WriteLine($"{DateTime.Now:O} | {args[0]}");
             }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
             args = [args[0]];
+        }
+        else if (args.Length == 1 && args[0].StartsWith("preview-") && Console.IsOutputRedirected)
+        {
+            // Only the dashboard uses preview-N, and it reads the pipe as UTF-8. The default OEM code page
+            // would mangle the non-ASCII characters in update titles.
+            var utf8 = new UTF8Encoding(false);
+            Console.SetOut(new StreamWriter(Console.OpenStandardOutput(),utf8) { AutoFlush=true });
+            Console.SetError(new StreamWriter(Console.OpenStandardError(),utf8) { AutoFlush=true });
         }
         try
         {
@@ -41,9 +52,12 @@ internal static class Program
             if (args[0] == "scan") return Update(Plan.All, true);
             if (args[0].StartsWith("preview-") && int.TryParse(args[0][8..], out int mask) && mask is >= 0 and <= 31)
                 return Update((Plan)mask,true);
+            // Reject unknown modes before the elevation check, so a typo reports 64 instead of 5.
+            int bits = 0;
+            bool apply = args[0].StartsWith("apply-") && int.TryParse(args[0][6..], out bits) && bits is > 0 and <= 31;
+            if (!apply && args[0] is not ("software" or "drivers" or "both" or "hp" or "dell" or "lenovo")) return 64;
             if (!Admin) return 5;
-            if (args[0].StartsWith("apply-") && int.TryParse(args[0][6..], out int bits) && bits is > 0 and <= 31)
-                return Update((Plan)bits,false);
+            if (apply) return Update((Plan)bits,false);
             if (args[0] == Hardware.Current && args[0].Length > 0 && Com("Microsoft.Update.SystemInfo").RebootRequired) return 3010;
             return args[0] switch
             {
@@ -141,4 +155,14 @@ internal static class Program
         if (failures > 0) return 40;
         return info.RebootRequired ? 3010 : 0;
     }
+}
+
+// Writes to two destinations. Used to keep console output visible while it is also captured in a log file.
+internal sealed class Tee(TextWriter first, TextWriter second) : TextWriter
+{
+    public override Encoding Encoding => first.Encoding;
+    public override void Write(char value) { first.Write(value); second.Write(value); }
+    public override void Write(string? value) { first.Write(value); second.Write(value); }
+    public override void WriteLine(string? value) { first.WriteLine(value); second.WriteLine(value); }
+    public override void Flush() { first.Flush(); second.Flush(); }
 }

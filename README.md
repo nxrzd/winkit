@@ -15,7 +15,7 @@ For a clean image without a working network adapter, add **only** approved extra
 .\Setup.ps1 -InstallNetworkDrivers
 ~~~
 
-PnPUtil stages the supplied INFs and installs applicable drivers. Join Wi-Fi if necessary. The local installer works offline. Online tasks still need connectivity and WinGet tasks need App Installer. If scripts are blocked by policy, use the installer directly or your managed deployment channel.
+PnPUtil stages the supplied INFs and installs applicable drivers. If no device needs one of them (PnPUtil exit 259), the script warns and carries on. Join Wi-Fi if necessary. The local installer works offline. Online tasks still need connectivity and WinGet tasks need App Installer. If scripts are blocked by policy, use the installer directly or your managed deployment channel.
 
 ## Version 0.2.0
 
@@ -39,7 +39,7 @@ Manufacturer passes run separately, last, and are opt-in. They can include compo
 - WinGet installs selected packages, then optionally upgrades all eligible community-source apps. These actions accept package/source agreements. Use only with authorization and review vendor licensing. Installers can still issue UAC prompts.
 - Windows Update uses the configured Windows Update Agent (WUA), including organization-managed sources. The preview scans only. Applying launches a separate administrator console. WinKit skips hidden items, unaccepted EULAs and interactive updates. Software must be automatically selected and non-browse-only. Opting into drivers includes optional matches in the [class list](Worker/Selection.cs). BIOS and firmware titles are filtered as an additional precaution. The filters cannot guarantee the contents of third-party packages.
 - Lenovo SU Helper is optional. Install [Lenovo's enterprise components](https://docs.lenovocdrt.com/guides/lcv/suhelper/) separately first. WinKit requests driver packages of reboot types 0 and 3 only, last in the queue. A successful request means queued. Verify actual completion in Commercial Vantage before restarting.
-- Logs are per user under %LOCALAPPDATA%\WinKit\Logs. Scan details and WinGet output are saved. Elevated GUI tasks write worker-PID.log under the administrator profile. WinKit copies the last 250 lines to the session log when both accounts match. If elevation uses a different account, inspect that account’s logs. Logs may identify installed software. Review before sharing.
+- Logs are per user under %LOCALAPPDATA%\WinKit\Logs. Scan details and WinGet output are saved. Elevated GUI tasks print to their own console window and mirror the same output to worker-PID.log under the administrator profile. WinKit copies the last 250 lines to the session log when both accounts match. If elevation uses a different account, inspect that account’s logs. Logs may identify installed software. Review before sharing.
 - Activation opens Windows Settings. Talon and Adobe repair are reference links only. No automatic debloating, activation bypass, registry changes or scheduled restart.
 
 ## Standalone diagnostics
@@ -53,7 +53,7 @@ Set-Location "$env:ProgramFiles\WinKit\worker"
 $LASTEXITCODE
 ~~~
 
-Other modes are drivers (all supported driver groups including AMD chipset), both, lenovo, hp, dell, probe and test. Probe initializes the WUA objects without installing anything. WUA exit codes are 0 for completed (possibly no eligible updates), 70 for exception, 5 for missing elevation, 20 for incomplete search, 21 for busy, 40 for item failures, 41 for failures plus pending restart, 64 for unsupported mode/platform and 3010 for restart required. Lenovo mode returns 66 for missing helper or the helper's own exit code.
+Other modes are drivers (all supported driver groups including AMD chipset), both, lenovo, hp, dell, probe and test. Probe initializes the WUA objects without installing anything. WUA exit codes are 0 for completed (possibly no eligible updates), 70 for exception, 5 for missing elevation, 20 for incomplete search, 21 for busy, 40 for item failures, 41 for failures plus pending restart, 64 for unsupported mode/platform (checked before elevation, so a mistyped mode never reports 5) and 3010 for restart required. Lenovo mode returns 66 for missing helper or the helper's own exit code.
 
 ## Develop
 
@@ -63,7 +63,7 @@ On Windows 11 x64 install .NET 10 SDK, the Visual Studio WinUI workload and Inno
 .\build.ps1
 ~~~
 
-The script recreates out/, publishes the UI and worker, runs offline eligibility tests, parses the USB script and packages out/delivery. GitHub Actions follows the same path. No CI job installs drivers or Windows updates. Use Settings > Apps to uninstall. Separately installed programs and user logs remain.
+The script recreates out/, publishes the UI and worker, runs offline eligibility tests, parses the USB script and packages out/delivery. A failing eligibility test names the rule that regressed. GitHub Actions follows the same path. No CI job installs drivers or Windows updates. Use Settings > Apps to uninstall. Separately installed programs and user logs remain.
 
 The existing [windate](https://github.com/nxrzd/windate), [WinPatch](https://github.com/nxrzd/WinPatch) and [accpatch](https://github.com/nxrzd/accpatch) projects stay independent. This preview implements Windows Update and WinGet operations directly. It does not fetch or run scripts from mutable Git branches.
 

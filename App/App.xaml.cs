@@ -142,8 +142,20 @@ internal sealed partial class Dashboard : Window
                 if (scroll.RequestedTheme != ElementTheme.Light) return;
                 toggle.IsOn=true;
                 if (scroll.RequestedTheme == ElementTheme.Dark) Startup.Write("Theme switch passed");
+                // Fill the output box past its height and confirm it follows the newest line.
+                for (int i = 1; i <= 40; i++) Log($"Smoke test line {i}");
+                var view = outputScroll;
+                if (view == null) { Startup.Write("Log scroll failed: no scroll viewer"); return; }
+                bool reported = false;
+                view.ViewChanged += (_,_) =>
+                {
+                    if (reported || view.VerticalOffset <= 0) return;
+                    reported = true;
+                    Startup.Write($"Log scroll passed at {view.VerticalOffset:0} of {view.ScrollableHeight:0}");
+                };
             }
         };
+        ScrollViewer.SetVerticalScrollBarVisibility(output,ScrollBarVisibility.Auto);
         Startup.Write("Attaching dashboard");
         Theme(scroll,toggle,left,right,device,logs);
         Content = scroll;
@@ -155,9 +167,35 @@ internal sealed partial class Dashboard : Window
         string entry = $"[{DateTime.Now:T}] {line}\r\n";
         string content = output.Text + entry;
         output.Text = content.Length > 16000 ? content[^16000..] : content;
+        ScrollLog();
 
         try { Directory.CreateDirectory(logDir); File.AppendAllText(Path.Combine(logDir,logName),entry); }
         catch (Exception e) { output.Text += "Cannot write log: " + e.Message; }
+    }
+
+    // A TextBox stays at the top when its text is replaced, which hides the newest output of a long task.
+    ScrollViewer? outputScroll;
+    void ScrollLog()
+    {
+        try
+        {
+            outputScroll ??= Descendant<ScrollViewer>(output);
+            if (outputScroll == null) return;
+            output.UpdateLayout();
+            outputScroll.ChangeView(null,outputScroll.ScrollableHeight,null,true);
+        }
+        catch (Exception e) { Startup.Write($"Log scroll: {e.Message}"); }
+    }
+
+    static T? Descendant<T>(DependencyObject root) where T : DependencyObject
+    {
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root,i);
+            if (child is T match) return match;
+            if (Descendant<T>(child) is T nested) return nested;
+        }
+        return null;
     }
 
     async Task<int> Launch(string file, string arguments, bool admin = false)
@@ -169,6 +207,9 @@ internal sealed partial class Dashboard : Window
             UseShellExecute = admin, CreateNoWindow = !admin,
             RedirectStandardOutput = !admin, RedirectStandardError = !admin
         };
+        // WinGet and the worker's preview mode both write UTF-8 to a pipe. Without this the system ANSI
+        // code page is assumed and non-ASCII package names and update titles are garbled.
+        if (!admin) start.StandardOutputEncoding = start.StandardErrorEncoding = System.Text.Encoding.UTF8;
         if (admin) start.Verb = "runas";
         using var p = Process.Start(start) ?? throw new Exception("Could not start process.");
         async Task Pump(StreamReader reader)
@@ -257,6 +298,7 @@ internal sealed partial class Dashboard : Window
                         66 => " Manufacturer utility missing.",
                         67 => " HP file checksum mismatch or missing file. Stopped.",
                         68 => " HP extraction failed.",
+                        3020 => " One or more HP SoftPaqs failed to install. Check the HP report folder.",
                         3011 => " Some HP drivers need manual installation.",
                         _ => $" {vendor.ToUpperInvariant()} worker returned {code}. Check the logs."
                     };
