@@ -36,8 +36,9 @@ if ($env:GITHUB_ACTIONS -eq 'true' -and $env:RUNNER_ENVIRONMENT -eq 'github-host
         foreach ($file in $console,$workerLog) {
             if (!(Select-String -LiteralPath $file -Pattern 'Selection tests passed' -Quiet)) { throw "Worker output missing from $file" }
         }
-        & "$target\worker\WinKit.Worker.exe" not-a-mode
-        if ($LASTEXITCODE -ne 64) { throw "Unknown mode returned $LASTEXITCODE, expected 64" }
+        # Start-Process keeps the expected non-zero code out of $LASTEXITCODE, which the CI shell exits with.
+        $unknown = Start-Process "$target\worker\WinKit.Worker.exe" -ArgumentList 'not-a-mode' -Wait -PassThru -NoNewWindow
+        if ($unknown.ExitCode -ne 64) { throw "Unknown mode returned $($unknown.ExitCode), expected 64" }
         Write-Host 'Silent install and installed worker verified'
         Get-ChildItem $target -Filter "*.pri" -Recurse | Select-Object -ExpandProperty FullName
         $start = Get-Date
