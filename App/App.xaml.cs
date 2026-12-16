@@ -37,7 +37,9 @@ internal sealed partial class Dashboard : Window
     static string Field(string key) => Registry.GetValue(Bios, key, "")?.ToString() ?? "";
     readonly string vendor = Hardware.Current;
     readonly StackPanel references = new() { Spacing=0 };
-    readonly CheckBox intel = Choice("Intel graphics", true), amd = Choice("AMD Radeon graphics",true), chipset = Choice("AMD chipset devices");
+    readonly Machine machine = Detected();
+    readonly CheckBox intel = Choice("Intel graphics"), amd = Choice("AMD Radeon graphics"), nvidia = Choice("NVIDIA graphics");
+    readonly CheckBox chipset = Choice("AMD chipset devices"), intelChipset = Choice("Intel chipset devices");
     readonly CheckBox factory = Choice("Manufacturer drivers");
     readonly string worker = Path.Combine(AppContext.BaseDirectory, "worker", "WinKit.Worker.exe");
     readonly string logDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WinKit", "Logs");
@@ -56,6 +58,12 @@ internal sealed partial class Dashboard : Window
     static CheckBox Choice(string label, bool on = false) => new() { Content = label, IsChecked = on };
     static TextBlock Label(string s, double size = 14) => new() { Text = s, FontSize = size, TextWrapping = TextWrapping.Wrap };
     static StackPanel Row() => new() { Orientation = Orientation.Horizontal, Spacing = 12 };
+    // Detection must never stop the dashboard from opening. An empty result keeps every driver group available.
+    static Machine Detected()
+    {
+        try { return Hardware.Detect(); }
+        catch (Exception e) { Startup.Write($"Hardware detection failed: {e}"); return Hardware.Analyze([],"",""); }
+    }
     public Dashboard()
     {
         Title = "WinKit   /   PC setup";
@@ -70,6 +78,8 @@ internal sealed partial class Dashboard : Window
         page.Children.Add(heading);
         bool lenovo = vendor=="lenovo";
         var device = Label($"{Field("SystemManufacturer")}  {Field("SystemVersion")}  {Field("SystemProductName")}   /   Windows build {Environment.OSVersion.Version.Build}   /   x64", 14);
+        device.Text += "\n" + string.Join("   /   ", Hardware.Summary(machine));
+        Startup.Write("Detected " + string.Join("; ", Hardware.Summary(machine)));
         page.Children.Add(device);
         var columns = new Grid { ColumnSpacing = 16, RowSpacing=12 };
         columns.ColumnDefinitions.Add(new ColumnDefinition());
@@ -90,8 +100,21 @@ internal sealed partial class Dashboard : Window
         };
         page.Children.Add(columns);
         tasks.Children.Add(Label("Windows Update", 20));
-        foreach (var c in new[] {software, drivers, intel, amd, chipset}) tasks.Children.Add(c);
-        tasks.Children.Add(Label("Only applicable offers from Windows Update are eligible.",13));
+        // Preselect the groups that match the detected chipset and graphics adapters. Every group stays available.
+        Plan recommended = Hardware.Recommended(machine,vendor);
+        foreach (var (box,group,maker,name) in new[] { (intel,Plan.IntelGraphics,"intel","Intel graphics"),
+            (amd,Plan.AmdGraphics,"amd","AMD Radeon graphics"), (nvidia,Plan.NvidiaGraphics,"nvidia","NVIDIA graphics") })
+        {
+            box.IsChecked = (recommended & group) != 0;
+            var found = machine.Gpus.Where(g => g.Vendor == maker).Select(Hardware.Describe).ToList();
+            if (found.Count > 0) box.Content = Label($"{name}: {string.Join(", ",found)}");
+        }
+        chipset.IsChecked = (recommended & Plan.AmdChipset) != 0;
+        intelChipset.IsChecked = (recommended & Plan.IntelChipset) != 0;
+        if (machine.Platform == "amd") chipset.Content = "AMD chipset devices (AMD platform detected)";
+        if (machine.Platform == "intel") intelChipset.Content = "Intel chipset devices (Intel platform detected)";
+        foreach (var c in new[] {software, drivers, intel, amd, nvidia, intelChipset, chipset}) tasks.Children.Add(c);
+        tasks.Children.Add(Label("Groups are preselected from the hardware found in this PC. Only applicable offers from Windows Update are eligible.",13));
         if (lenovo)
         {
             tasks.Children.Add(Label("Lenovo",18));
@@ -116,15 +139,38 @@ internal sealed partial class Dashboard : Window
             packages.Add(check,id);
             tools.Children.Add(check);
         }
+        // Vendor utilities for hardware without a Dell, HP or Lenovo pass. Only Intel publishes its updater on WinGet.
+        if (vendor.Length == 0 && (machine.Platform == "intel" || machine.Gpus.Any(g => g.Vendor == "intel")))
+        {
+            var assistant = Choice("Intel Driver & Support Assistant");
+            packages.Add(assistant,"Intel.IntelDriverAndSupportAssistant");
+            tools.Children.Add(assistant);
+        }
         var links = references;
-        foreach (var (name,uri) in new[] { ("Activation","ms-settings:activation"), ("Talon docs","https://github.com/ravendevteam/talon"), ("Adobe repair","https://github.com/nxrzd/accpatch") })
+        var pages = new List<(string,string)> { ("Activation","ms-settings:activation"), ("Talon docs","https://github.com/ravendevteam/talon"), ("Adobe repair","https://github.com/nxrzd/accpatch") };
+        if (machine.Gpus.Any(g => g.Vendor == "nvidia")) pages.Add(("NVIDIA drivers","https://www.nvidia.com/en-us/drivers/"));
+        if (machine.Platform == "amd" || machine.Gpus.Any(g => g.Vendor == "amd")) pages.Add(("AMD drivers","https://www.amd.com/en/support/download/drivers.html"));
+        foreach (var (name,uri) in pages)
             links.Children.Add(new HyperlinkButton { Padding = new Thickness(0,4,0,4), Content = name, NavigateUri = new Uri(uri) });
         tools.Children.Add(links);
         page.Children.Add(Label("WinGet tasks accept source and package agreements. Only select software and upgrades you’re authorized to install. WinKit never schedules a restart."));
         var actions = Row();
 
         var logs = new Button { Content = "Open logs" };
-        actions.Children.Add(run); actions.Children.Add(scan); actions.Children.Add(logs);
+        var report = new Button { Content = "Save hardware report" };
+        actions.Children.Add(run); actions.Children.Add(scan); actions.Children.Add(logs); actions.Children.Add(report);
+        report.Click += (_,_) =>
+        {
+            try
+            {
+                Directory.CreateDirectory(logDir);
+                string file = Path.Combine(logDir,"hardware-report.json");
+                File.WriteAllText(file,Hardware.Report(machine,typeof(App).Assembly.GetName().Version?.ToString() ?? ""));
+                Log($"Hardware report saved to {file}. It lists hardware models only: no names, serial numbers or network addresses. Nothing was sent.");
+                Process.Start(new ProcessStartInfo(logDir){UseShellExecute=true});
+            }
+            catch (Exception e) { Log(e.Message); }
+        };
         repair.Visibility=Winget()==null ? Visibility.Visible : Visibility.Collapsed;
         repair.Click += async (_,_) => await Repair();
         page.Children.Add(repair);
@@ -159,8 +205,9 @@ internal sealed partial class Dashboard : Window
         };
         ScrollViewer.SetVerticalScrollBarVisibility(output,ScrollBarVisibility.Auto);
         Startup.Write("Attaching dashboard");
-        Theme(scroll,toggle,left,right,device,logs);
+        Theme(scroll,toggle,left,right,device,logs,report);
         Content = scroll;
+        foreach (var line in Hardware.Summary(machine)) Log(line);
         status.Text = "Ready. Scan first to review Windows Update offers.";
     }
 
@@ -250,6 +297,8 @@ internal sealed partial class Dashboard : Window
             if (intel.IsChecked==true) plan |= Plan.IntelGraphics;
             if (amd.IsChecked==true) plan |= Plan.AmdGraphics;
             if (chipset.IsChecked==true) plan |= Plan.AmdChipset;
+            if (nvidia.IsChecked==true) plan |= Plan.NvidiaGraphics;
+            if (intelChipset.IsChecked==true) plan |= Plan.IntelChipset;
             bool lenovo = vendor=="lenovo";
             bool request = lenovo ? oem.IsChecked==true : factory.IsChecked==true;
             var queue = new List<string>();

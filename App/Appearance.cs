@@ -12,7 +12,7 @@ internal sealed partial class Dashboard
     static SolidColorBrush Paint(uint rgb) => new(Ink(rgb));
     static Border Card(UIElement body) => new() { Child=body, BorderThickness=new Thickness(1), CornerRadius=new CornerRadius(8), Padding=new Thickness(18,14,18,16) };
 
-    void Theme(ScrollViewer root, ToggleSwitch toggle, Border left, Border right, TextBlock device, Button logs)
+    void Theme(ScrollViewer root, ToggleSwitch toggle, Border left, Border right, TextBlock device, Button logs, Button report)
     {
         bool dark = true;
         try { dark = !File.Exists(preference) || !File.ReadAllText(preference).Trim().Equals("light",StringComparison.OrdinalIgnoreCase); }
@@ -35,7 +35,7 @@ internal sealed partial class Dashboard
             output.BorderBrush=Paint(line);
             bar.Foreground=Paint(blue);
             foreach (var link in references.Children.OfType<HyperlinkButton>()) link.Foreground=Paint(blue);
-            foreach (var b in new[]{scan, logs, repair})
+            foreach (var b in new[]{scan, logs, report, repair})
             {
                 b.Background=Paint(night ? 0x21262Du : 0xF6F8FAu);
                 b.BorderBrush=Paint(line);

@@ -28,6 +28,12 @@ if ($env:GITHUB_ACTIONS -eq 'true' -and $env:RUNNER_ENVIRONMENT -eq 'github-host
         if (!(Test-Path "$target\WinKit.exe")) { throw 'Missing installed GUI' }
         Invoke-Checked "$target\worker\WinKit.Worker.exe" @('test')
         Invoke-Checked "$target\worker\WinKit.Worker.exe" @('probe')
+        # Hardware detection runs against the real device tree of the runner. The report must stay valid JSON.
+        Invoke-Checked "$target\worker\WinKit.Worker.exe" @('detect')
+        $hardware = (& "$target\worker\WinKit.Worker.exe" report) -join "`n" | ConvertFrom-Json
+        if ($LASTEXITCODE -ne 0 -or $hardware.schema -ne 1) { throw 'Hardware report failed' }
+        Write-Host "Hardware report: $(@($hardware.devices).Count) devices, $(@($hardware.graphics).Count) display adapter(s), platform '$($hardware.platform)'"
+        $hardware.devices | Select-Object -First 12 | Format-Table -AutoSize | Out-String | Write-Host
         # --log must keep console output visible and mirror it to the per-process log the dashboard reads back.
         $console = Join-Path $PWD 'out\worker-console.txt'
         $logged = Start-Process "$target\worker\WinKit.Worker.exe" -ArgumentList 'test --log' -Wait -PassThru -NoNewWindow -RedirectStandardOutput $console

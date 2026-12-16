@@ -23,3 +23,5 @@
 - [ ] Confirm contrast and layout at 125% and 150% scaling, then restart and verify theme persistence.
 - [ ] On supported Dell and HP business PCs, compare results with the vendor UI, including no updates, offline, pending restart and unsupported model handling.
 - [ ] On Intel/AMD hybrid graphics and Ryzen devices, confirm actual WUA IDs, vendor classification and skipped firmware before installing.
+- [ ] On unlisted hardware (custom desktops, ASUS, Acer, MSI and similar), run `WinKit.Worker.exe detect` and compare with Device Manager: every display adapter found, integrated/discrete label, chipset platform and preselected groups. Repeat on a clean install with no graphics driver.
+- [ ] Review a saved hardware-report.json from each pilot machine and confirm it holds nothing that identifies the unit or its user.

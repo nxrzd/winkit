@@ -49,13 +49,28 @@ internal static class Program
                 Console.WriteLine($"Windows Update objects ready. Collection count: {collection.Count}");
                 return 0;
             }
+            if (args[0] == "detect")
+            {
+                var machine = Hardware.Detect();
+                foreach (var line in Hardware.Summary(machine)) Console.WriteLine(line);
+                string oem = Hardware.Current;
+                Console.WriteLine("Manufacturer pass: " + (oem.Length > 0 ? oem : "none, unlisted hardware"));
+                Console.WriteLine($"Recommended groups: {Hardware.Recommended(machine,oem)}");
+                Console.WriteLine($"Present devices read: {machine.Devices.Count}");
+                return 0;
+            }
+            if (args[0] == "report")
+            {
+                Console.WriteLine(Hardware.Report(Hardware.Detect(), typeof(Program).Assembly.GetName().Version?.ToString() ?? ""));
+                return 0;
+            }
             if (args[0] == "scan") return Update(Plan.All, true);
-            if (args[0].StartsWith("preview-") && int.TryParse(args[0][8..], out int mask) && mask is >= 0 and <= 31)
+            if (args[0].StartsWith("preview-") && int.TryParse(args[0][8..], out int mask) && mask is >= 0 and <= (int)Plan.All)
                 return Update((Plan)mask,true);
             // Reject unknown modes before the elevation check, so a typo reports 64 instead of 5.
             int bits = 0;
-            bool apply = args[0].StartsWith("apply-") && int.TryParse(args[0][6..], out bits) && bits is > 0 and <= 31;
-            if (!apply && args[0] is not ("software" or "drivers" or "both" or "hp" or "dell" or "lenovo")) return 64;
+            bool apply = args[0].StartsWith("apply-") && int.TryParse(args[0][6..], out bits) && bits is > 0 and <= (int)Plan.All;
+            if (!apply && args[0] is not ("software" or "drivers" or "both" or "auto" or "hp" or "dell" or "lenovo")) return 64;
             if (!Admin) return 5;
             if (apply) return Update((Plan)bits,false);
             if (args[0] == Hardware.Current && args[0].Length > 0 && Com("Microsoft.Update.SystemInfo").RebootRequired) return 3010;
@@ -64,6 +79,7 @@ internal static class Program
                 "software" => Update(Plan.Software,false),
                 "drivers" => Update(Plan.All & ~Plan.Software,false),
                 "both" => Update(Plan.All,false),
+                "auto" => Update(Hardware.Recommended(Hardware.Detect(),Hardware.Current),false),
                 "hp" when Hardware.Current == "hp" => Vendors.Hp(),
                 "dell" when Hardware.Current == "dell" => Vendors.Dell(),
                 "lenovo" when Hardware.Current == "lenovo" => RequestLenovo(),
@@ -121,7 +137,7 @@ internal static class Program
                 string vendor = driver ? Convert.ToString(u.DriverManufacturer) ?? "" : "";
                 var category = driver ? Selection.Category(cls,hardware,vendor) : Plan.Software;
                 bool eligible = Selection.Allowed(plan,category,optional,interactive,accepted,title);
-                Console.WriteLine($"{(eligible ? "Eligible" : "Review")} | {category} {cls} | {title}");
+                Console.WriteLine($"{(eligible ? "Eligible" : "Review")} | {category} {cls} {Hardware.Model(hardware)} | {title}");
                 if (preview || !eligible) continue;
 
                 dynamic collection = Com("Microsoft.Update.UpdateColl");
