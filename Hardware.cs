@@ -207,6 +207,15 @@ internal static class Hardware
         return [];
     }
 
+    static readonly Dictionary<string,string> ClassNames = new(StringComparer.OrdinalIgnoreCase);
+    static string ClassName(string guid)
+    {
+        if (guid.Length == 0) return "";
+        if (ClassNames.TryGetValue(guid, out var known)) return known;
+        using var key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Class\" + guid);
+        return ClassNames[guid] = key?.GetValue("Class") as string ?? "";
+    }
+
     static Device Read(string instance)
     {
         string[] ids = [];
@@ -217,12 +226,8 @@ internal static class Hardware
             if (key != null)
             {
                 ids = [.. (key.GetValue("HardwareID") as string[]) ?? [], .. (key.GetValue("CompatibleIDs") as string[]) ?? []];
-                cls = (key.GetValue("Class") as string) ?? ((key.GetValue("ClassGUID") as string) ?? "").ToLowerInvariant() switch
-                {
-                    "{4d36e968-e325-11ce-bfc1-08002be10318}" => "Display",
-                    "{4d36e97d-e325-11ce-bfc1-08002be10318}" => "System",
-                    _ => ""
-                };
+                // Current Windows stores only the class GUID on the device. The class key holds its name.
+                cls = (key.GetValue("Class") as string) ?? ClassName((key.GetValue("ClassGUID") as string) ?? "");
                 // "@oem12.inf,%device%;NVIDIA GeForce RTX 3060" -> the readable part.
                 string description = key.GetValue("DeviceDesc") as string ?? "";
                 name = description[(description.LastIndexOf(';') + 1)..].Trim();
