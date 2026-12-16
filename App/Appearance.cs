@@ -15,7 +15,7 @@ internal sealed partial class Dashboard
     void Theme(ScrollViewer root, ToggleSwitch toggle, Border left, Border right, TextBlock device, Button logs)
     {
         bool dark = true;
-        try { dark = !File.Exists(preference) || File.ReadAllText(preference) != "light"; }
+        try { dark = !File.Exists(preference) || !File.ReadAllText(preference).Trim().Equals("light",StringComparison.OrdinalIgnoreCase); }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
         toggle.IsOn = dark;

@@ -28,6 +28,17 @@ if ($env:GITHUB_ACTIONS -eq 'true' -and $env:RUNNER_ENVIRONMENT -eq 'github-host
         if (!(Test-Path "$target\WinKit.exe")) { throw 'Missing installed GUI' }
         Invoke-Checked "$target\worker\WinKit.Worker.exe" @('test')
         Invoke-Checked "$target\worker\WinKit.Worker.exe" @('probe')
+        # --log must keep console output visible and mirror it to the per-process log the dashboard reads back.
+        $console = Join-Path $PWD 'out\worker-console.txt'
+        $logged = Start-Process "$target\worker\WinKit.Worker.exe" -ArgumentList 'test --log' -Wait -PassThru -NoNewWindow -RedirectStandardOutput $console
+        if ($logged.ExitCode -ne 0) { throw "Logged worker returned $($logged.ExitCode)" }
+        $workerLog = Join-Path $env:LOCALAPPDATA "WinKit\Logs\worker-$($logged.Id).log"
+        foreach ($file in $console,$workerLog) {
+            if (!(Select-String -LiteralPath $file -Pattern 'Selection tests passed' -Quiet)) { throw "Worker output missing from $file" }
+        }
+        # Start-Process keeps the expected non-zero code out of $LASTEXITCODE, which the CI shell exits with.
+        $unknown = Start-Process "$target\worker\WinKit.Worker.exe" -ArgumentList 'not-a-mode' -Wait -PassThru -NoNewWindow
+        if ($unknown.ExitCode -ne 64) { throw "Unknown mode returned $($unknown.ExitCode), expected 64" }
         Write-Host 'Silent install and installed worker verified'
         Get-ChildItem $target -Filter "*.pri" -Recurse | Select-Object -ExpandProperty FullName
         $start = Get-Date
@@ -55,6 +66,7 @@ if ($env:GITHUB_ACTIONS -eq 'true' -and $env:RUNNER_ENVIRONMENT -eq 'github-host
             $trace | Write-Host
             if (!($trace -match "\[$($gui.Id)\] Dashboard loaded")) { throw 'Dashboard never loaded' }
             if (!($trace -match "\[$($gui.Id)\] Theme switch passed")) { throw 'Theme switch failed' }
+            if (!($trace -match "\[$($gui.Id)\] Log scroll passed")) { throw 'Output box did not follow the newest line' }
             Write-Host "Responsive installed GUI: $($gui.MainWindowTitle)"
         } finally {
             if (!$gui.HasExited) {
