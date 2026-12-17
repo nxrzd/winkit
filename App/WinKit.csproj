@@ -8,6 +8,14 @@
     <WindowsAppSdkDeploymentManagerInitialize>false</WindowsAppSdkDeploymentManagerInitialize>
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
+  <PropertyGroup>
+    <!-- HTTPS address that receives anonymous usage reports. Empty means nothing is sent.
+         Set it here or at build time: dotnet publish ... -p:TelemetryEndpoint=https://example/report -->
+    <TelemetryEndpoint Condition="'$(TelemetryEndpoint)' == ''"></TelemetryEndpoint>
+  </PropertyGroup>
+  <ItemGroup>
+    <AssemblyMetadata Include="TelemetryEndpoint" Value="$(TelemetryEndpoint)" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.251106002" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.4654" />

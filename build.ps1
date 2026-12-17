@@ -8,7 +8,10 @@ function Invoke-Checked {
     & $Tool @Arguments
     if ($LASTEXITCODE -ne 0) { throw "$Tool returned $LASTEXITCODE" }
 }
-Invoke-Checked dotnet @('publish','App/WinKit.csproj','-c','Release','-p:Platform=x64','-o','out/publish')
+# Usage reports go to the Worker in nxrzd/winkit-stats. Without this variable the build sends nothing.
+$appArgs = @('publish','App/WinKit.csproj','-c','Release','-p:Platform=x64','-o','out/publish')
+if ($env:WINKIT_TELEMETRY_ENDPOINT) { $appArgs += "-p:TelemetryEndpoint=$env:WINKIT_TELEMETRY_ENDPOINT" }
+Invoke-Checked dotnet $appArgs
 Invoke-Checked dotnet @('publish','Worker/Worker.csproj','-c','Release','-o','out/publish/worker')
 Invoke-Checked .\out\publish\worker\WinKit.Worker.exe @('test')
 $errorsFound = $null

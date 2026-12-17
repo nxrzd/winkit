@@ -73,8 +73,12 @@ internal sealed partial class Dashboard : Window
         var heading = new Grid();
         var toggle = new ToggleSwitch { OnContent="GitHub Dark", OffContent="Light", HorizontalAlignment=HorizontalAlignment.Right };
         heading.Children.Add(Label("WinKit", 30));
-        heading.Children.Add(toggle);
+        var switches = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16, HorizontalAlignment = HorizontalAlignment.Right };
+        switches.Children.Add(telemetryToggle);
+        switches.Children.Add(toggle);
+        heading.Children.Add(switches);
         page.Children.Add(heading);
+        page.Children.Add(TelemetryControls());
         bool lenovo = vendor=="lenovo";
         var device = Label($"{Field("SystemManufacturer")}  {Field("SystemVersion")}  {Field("SystemProductName")}   /   Windows build {Environment.OSVersion.Version.Build}   /   x64", 14);
         device.Text += "\n" + string.Join("   /   ", Hardware.Summary(machine));
@@ -284,6 +288,7 @@ internal sealed partial class Dashboard : Window
             } else Log("Check the administrator account’s WinKit Logs folder for worker details.");
         }
         Log($"Exit {p.ExitCode} (0x{p.ExitCode:X8})");
+        exitCodes.Add(p.ExitCode);
         return p.ExitCode;
     }
 
@@ -303,6 +308,7 @@ internal sealed partial class Dashboard : Window
     {
         repair.IsEnabled = run.IsEnabled = scan.IsEnabled = tasks.IsHitTestVisible = tools.IsHitTestVisible = false;
         Busy(true);
+        bool began = false;
         try
         {
             Plan plan = Plan.None;
@@ -334,6 +340,8 @@ internal sealed partial class Dashboard : Window
             int failed = 0;
             // One status bar per task, in the order they run.
             ResetBars();
+            BeginAction();
+            began = true;
             var wingetBars = preview ? new List<TaskBar>() : queue.Select(cmd => AddBar(QueueLabel(cmd))).ToList();
             TaskBar? updateBar = preview || plan!=Plan.None ? AddBar(preview ? "Scan Windows Update" : "Install Windows updates") : null;
             TaskBar? vendorBar = !preview && request ? AddBar(lenovo ? "Lenovo SU Helper request" : $"{(vendor=="hp" ? "HP Image Assistant" : "Dell Command Update")} drivers") : null;
@@ -404,6 +412,7 @@ internal sealed partial class Dashboard : Window
         {
             CloseBars("Not run");
             Log(status.Text);
+            if (began) Report(preview ? "scan" : "run", bars.Any(b => b.Current == TaskBar.State.Failed), status.Text);
             repair.IsEnabled = run.IsEnabled = scan.IsEnabled = tasks.IsHitTestVisible = tools.IsHitTestVisible = true;
             Busy(false);
         }
