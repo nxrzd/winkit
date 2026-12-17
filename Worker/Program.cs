@@ -115,7 +115,7 @@ internal static class Program
         session.ClientApplicationID = "WinKit";
         dynamic searcher = session.CreateUpdateSearcher();
         Console.WriteLine("Searching the configured Windows Update service…");
-        dynamic results = Spinner.Run<object>("Searching for updates", () => searcher.Search("IsInstalled=0 and IsHidden=0"));
+        dynamic results = Spinner.Run<dynamic>("Searching for updates", () => searcher.Search("IsInstalled=0 and IsHidden=0"));
         if ((int)results.ResultCode != 2)
         {
             Console.Error.WriteLine($"Incomplete Windows Update search: status {results.ResultCode}");
@@ -148,7 +148,7 @@ internal static class Program
                 {
                     dynamic download = session.CreateUpdateDownloader();
                     download.Updates = collection;
-                    dynamic result = Spinner.Run<object>($"Downloading {title}", () => download.Download()).GetUpdateResult(0);
+                    dynamic result = Spinner.Run<dynamic>($"Downloading {title}", () => download.Download()).GetUpdateResult(0);
                     Console.WriteLine($"Download HRESULT 0x{(int)result.HResult:X8}");
                     if ((int)result.ResultCode != 2 || !u.IsDownloaded) { failures++; continue; }
                 }
@@ -158,7 +158,7 @@ internal static class Program
                 installer.Updates = collection;
                 installer.AllowSourcePrompts = false;
                 installer.ForceQuiet = true;
-                dynamic installed = Spinner.Run<object>($"Installing {title}", () => installer.Install());
+                dynamic installed = Spinner.Run<dynamic>($"Installing {title}", () => installer.Install());
                 dynamic item = installed.GetUpdateResult(0);
                 Console.WriteLine($"Install HRESULT 0x{(int)item.HResult:X8}");
                 if ((int)item.ResultCode != 2) failures++;
