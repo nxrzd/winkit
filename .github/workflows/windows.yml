@@ -24,6 +24,9 @@ jobs:
           }
       - name: Publish, test and package
         shell: pwsh
+        env:
+          # Repository variable set after the winkit-stats Worker is deployed. Empty means reports are not sent.
+          WINKIT_TELEMETRY_ENDPOINT: ${{ vars.WINKIT_TELEMETRY_ENDPOINT }}
         run: ./build.ps1
       - uses: actions/upload-artifact@v6
         with:
