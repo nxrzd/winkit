@@ -17,6 +17,14 @@
 - [ ] Add durable elevated per-item logs, resumption, single-instance enforcement and an interactive GUI smoke test. Validate multi-monitor and display scaling.
 - [ ] Sign binaries and installer, verify publisher and publish a versioned release. Validate the manifest with WinGet, submit to microsoft/winget-pkgs and verify a clean install before using Setup.ps1 -UsePublishedPackage. Future ID is nxrzd.WinKit.
 
+## 0.3.0 pilots
+
+- [ ] Uninstall / reinstall: on a pilot PC, reinstall 7-Zip, uninstall a Store app, and reinstall Teams while it's open. Confirm each status bar, the log lines and the final `winget list` check. Make one uninstall fail (for example an app that needs a reboot) and confirm the reinstall stops.
+- [ ] Watch a WinGet install in the output box: one redrawn progress line, no per-frame lines, and only finished lines in the log file.
+- [ ] Run `WinKit.Worker.exe scan` in a console and confirm the spinner stays on one line and clears.
+- [ ] First launch: the usage report notice appears. The switch persists across restarts, and with it off no telemetry-last.json is written.
+- [ ] Press 0 to exit, and confirm it's ignored while a task runs.
+
 ## 0.2.0 pilots
 
 - [ ] Verify WinGet repair on a fresh Windows Sandbox session, install 7-Zip alone, then check Windows Update separately.
