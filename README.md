@@ -17,7 +17,16 @@ For a clean image without a working network adapter, add **only** approved extra
 
 PnPUtil stages the supplied INFs and installs applicable drivers. If no device needs one of them (PnPUtil exit 259), the script warns and carries on. Join Wi-Fi if necessary. The local installer works offline. Online tasks still need connectivity and WinGet tasks need App Installer. If scripts are blocked by policy, use the installer directly or your managed deployment channel.
 
-## Version 0.2.0
+## Version 0.3.0
+
+New in 0.3.0 (full list in [CHANGELOG.md](CHANGELOG.md)):
+
+- **Uninstall / reinstall an app**: search any WinGet-managed app, then reinstall the latest version or uninstall it, with checks and logging at each step.
+- **Status bar per task**, with a multicolour border while it runs, plus a WinGet-style in-place spinner.
+- **Anonymous usage and error reports**: on by default, with an off switch. Builds without a report endpoint send nothing.
+- **Suggest changes**, **Exit** (the 0 key) and the **Adobe policy** status from accpatch.
+
+## Features
 
 WinKit starts in GitHub Dark. The top-right switch selects Light and stores your preference in %LOCALAPPDATA%\WinKit\theme.txt. Windows contrast themes take priority at startup.
 
