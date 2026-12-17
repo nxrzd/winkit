@@ -178,7 +178,7 @@ internal sealed partial class Dashboard : Window
         repair.Visibility=Winget()==null ? Visibility.Visible : Visibility.Collapsed;
         repair.Click += async (_,_) => await Repair();
         page.Children.Add(repair);
-        page.Children.Add(actions); page.Children.Add(StatusRow()); page.Children.Add(output);
+        page.Children.Add(actions); page.Children.Add(StatusRow()); page.Children.Add(taskBars); page.Children.Add(output);
         logs.Click += (_,_) => { try { Directory.CreateDirectory(logDir); Process.Start(new ProcessStartInfo(logDir){UseShellExecute=true}); } catch(Exception e){ Log(e.Message); } };
         scan.Click += async (_,_) => await Execute(true, tools);
         run.Click += async (_,_) => await Execute(false, tools);
@@ -287,6 +287,18 @@ internal sealed partial class Dashboard : Window
         return p.ExitCode;
     }
 
+    // Readable bar title for a WinGet queue entry, using the checkbox names where there is one.
+    string QueueLabel(string cmd)
+    {
+        if (cmd.StartsWith("upgrade")) return "Upgrade installed apps";
+        if (cmd.Contains("9NR5B8GVVM13")) return "Install Commercial Vantage";
+        if (cmd.Contains("9WZDNCRFJ4MV")) return "Install Lenovo Vantage";
+        string id = cmd[(cmd.LastIndexOf(' ') + 1)..];
+        if (id == "Dell.CommandUpdate.Universal") return "Install Dell Command Update";
+        var match = packages.FirstOrDefault(p => p.Value == id).Key;
+        return "Install " + (match?.Content as string ?? id);
+    }
+
     async Task Execute(bool preview, StackPanel tools)
     {
         repair.IsEnabled = run.IsEnabled = scan.IsEnabled = tasks.IsHitTestVisible = tools.IsHitTestVisible = false;
@@ -320,32 +332,51 @@ internal sealed partial class Dashboard : Window
                 return;
             }
             int failed = 0;
-            if (!preview) foreach (var cmd in queue)
+            // One status bar per task, in the order they run.
+            ResetBars();
+            var wingetBars = preview ? new List<TaskBar>() : queue.Select(cmd => AddBar(QueueLabel(cmd))).ToList();
+            TaskBar? updateBar = preview || plan!=Plan.None ? AddBar(preview ? "Scan Windows Update" : "Install Windows updates") : null;
+            TaskBar? vendorBar = !preview && request ? AddBar(lenovo ? "Lenovo SU Helper request" : $"{(vendor=="hp" ? "HP Image Assistant" : "Dell Command Update")} drivers") : null;
+            if (!preview) for (int i = 0; i < queue.Count; i++)
             {
+                string cmd = queue[i];
+                var bar = wingetBars[i];
                 status.Text = cmd;
+                bar.Set(TaskBar.State.Running, "Running");
                 try
                 {
                     int result = await Launch(winget!,cmd + " --silent --disable-interactivity --accept-source-agreements --accept-package-agreements");
-                    if (result == unchecked((int)0x8A15002B)) Log("No applicable upgrade.");
-                    else if (result != 0) failed++;
+                    if (result == unchecked((int)0x8A15002B)) { Log("No applicable upgrade."); bar.Set(TaskBar.State.Done, "Nothing to upgrade"); }
+                    else if (result != 0) { failed++; bar.Set(TaskBar.State.Failed, $"Failed, exit 0x{result:X8}"); }
+                    else bar.Set(TaskBar.State.Done, "Done");
                 }
-                catch (Exception e) { Log(e.Message); failed++; }
+                catch (Exception e) { Log(e.Message); failed++; bar.Set(TaskBar.State.Failed, e.Message); }
             }
-            if (preview || plan!=Plan.None)
+            if (updateBar != null)
             {
                 status.Text = preview ? "Scanning Windows Update…" : "Applying eligible updates. Results will appear here when the worker finishes.";
+                updateBar.Set(TaskBar.State.Running, preview ? "Scanning" : "Running in the administrator console");
                 int code = await Launch(worker, (preview ? "preview-" : "apply-") + (int)plan, !preview);
                 if (code is 3010 or 41)
                 {
+                    updateBar.Set(code == 41 ? TaskBar.State.Failed : TaskBar.State.Done, "Restart required");
                     status.Text = $"Restart required. Run again after restart. Earlier errors: {failed + (code == 41 ? 1 : 0)}. Remaining tasks deferred.";
                     return;
                 }
-                if (code != 0) { status.Text = $"Windows Update returned {code}. Check the log. Remaining tasks deferred."; return; }
+                if (code != 0)
+                {
+                    updateBar.Set(TaskBar.State.Failed, $"Returned {code}");
+                    status.Text = $"Windows Update returned {code}. Check the log. Remaining tasks deferred.";
+                    return;
+                }
+                updateBar.Set(TaskBar.State.Done, preview ? "Scan complete" : "Done");
             }
             string extra = "";
-            if (!preview && request)
+            if (vendorBar != null)
             {
                 status.Text = $"Running {vendor.ToUpperInvariant()} driver utility…";
+                vendorBar.Set(TaskBar.State.Running, "Running in the administrator console");
+                int failedBefore = failed;
                 int code = await Launch(worker,vendor,true);
                 if (code == 3010 || (vendor=="dell" && code is 1 or 5))
                     extra = " Restart required. Scan again after restarting.";
@@ -364,12 +395,14 @@ internal sealed partial class Dashboard : Window
                     };
                 }
                 else extra = lenovo ? " Lenovo job requested. Check Vantage for completion." : " Manufacturer driver pass complete.";
+                vendorBar.Set(failed > failedBefore ? TaskBar.State.Failed : TaskBar.State.Done, extra.Trim());
             }
             status.Text = (preview ? "Scan complete." : $"Queue finished. Failed tasks: {failed}.") + extra;
         }
         catch (Exception e) { status.Text = e.Message; }
         finally
         {
+            CloseBars("Not run");
             Log(status.Text);
             repair.IsEnabled = run.IsEnabled = scan.IsEnabled = tasks.IsHitTestVisible = tools.IsHitTestVisible = true;
             Busy(false);

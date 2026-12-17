@@ -42,7 +42,12 @@ internal sealed partial class Dashboard
             spin = DispatcherQueue.CreateTimer();
             spin.Interval = TimeSpan.FromMilliseconds(100);
             spin.IsRepeating = true;
-            spin.Tick += (_, _) => spinner.Text = Frames[frame++ % Frames.Length];
+            spin.Tick += (_, _) =>
+            {
+                string f = Frames[frame++ % Frames.Length];
+                spinner.Text = f;
+                TickBars(f);
+            };
             spinner.Text = Frames[frame++ % Frames.Length];
             spin.Start();
         }

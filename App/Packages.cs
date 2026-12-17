@@ -31,9 +31,12 @@ internal sealed partial class Dashboard
         if (await d.ShowAsync()!=ContentDialogResult.Primary) return;
         repair.IsEnabled=scan.IsEnabled=run.IsEnabled=false;
         Busy(true);
+        ResetBars();
+        var bar = AddBar("Set up WinGet");
         try
         {
             status.Text="Setting up WinGet…";
+            bar.Set(TaskBar.State.Running, "Running in the administrator console");
             var ps = Path.Combine(Environment.SystemDirectory,@"WindowsPowerShell\v1.0\powershell.exe");
             const string script = "$ErrorActionPreference='Stop'; [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; Install-PackageProvider -Name NuGet -Force | Out-Null; Install-Module -Name Microsoft.WinGet.Client -Scope AllUsers -Force -Repository PSGallery; Repair-WinGetPackageManager -AllUsers";
             int exit = await Launch(ps,"-NoProfile -NonInteractive -Command \""+script+"\"",true);
@@ -41,8 +44,9 @@ internal sealed partial class Dashboard
             bool ok = exit==0 && exe!=null && await Launch(exe,"--version")==0;
             repair.Visibility=ok ? Visibility.Collapsed : Visibility.Visible;
             status.Text=ok ? "WinGet is ready. Run your selection again." : "WinGet unavailable. Check network access and App Installer policy, then reopen WinKit.";
+            bar.Set(ok ? TaskBar.State.Done : TaskBar.State.Failed, ok ? "Ready" : "Unavailable");
         }
-        catch (Exception e) { status.Text=e.Message; }
+        catch (Exception e) { status.Text=e.Message; bar.Set(TaskBar.State.Failed, e.Message); }
         finally { Log(status.Text); repair.IsEnabled=scan.IsEnabled=run.IsEnabled=true; Busy(false); }
     }
 }
