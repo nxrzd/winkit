@@ -13,7 +13,7 @@ namespace WinKit;
 // (MSBuild property TelemetryEndpoint, see Directory.Build.props). With no endpoint nothing is sent at all.
 // The app holds no key or token: the receiving service is responsible for its own validation.
 //
-// A report holds: the action (scan, run, WinGet setup...), its outcome and exit codes, how long it took,
+// A report holds: the action (scan, run, WinGet setup, app list, uninstall or reinstall), its outcome and exit codes, how long it took,
 // the WinKit version, the Windows build and basic hardware (manufacturer, model, chipset platform, graphics
 // vendors). A failed action also carries the anonymous hardware report and the last output lines, with the
 // user name, computer name, domain, profile paths, e-mail, IP and MAC addresses removed.

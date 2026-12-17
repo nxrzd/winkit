@@ -149,6 +149,8 @@ internal sealed partial class Dashboard : Window
             packages.Add(assistant,"Intel.IntelDriverAndSupportAssistant");
             tools.Children.Add(assistant);
         }
+        tools.Children.Add(Label("Installed apps", 18));
+        tools.Children.Add(AppToolPanel(tools));
         var links = references;
         var pages = new List<(string,string)> { ("Activation","ms-settings:activation"), ("Talon docs","https://github.com/ravendevteam/talon"), ("Adobe repair","https://github.com/nxrzd/accpatch") };
         if (machine.Gpus.Any(g => g.Vendor == "nvidia")) pages.Add(("NVIDIA drivers","https://www.nvidia.com/en-us/drivers/"));

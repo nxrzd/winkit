@@ -29,7 +29,7 @@ internal sealed partial class Dashboard
             RequestedTheme=((FrameworkElement)Content).RequestedTheme
         };
         if (await d.ShowAsync()!=ContentDialogResult.Primary) return;
-        repair.IsEnabled=scan.IsEnabled=run.IsEnabled=false;
+        repair.IsEnabled=scan.IsEnabled=run.IsEnabled=appTool.IsEnabled=false;
         Busy(true);
         BeginAction();
         ResetBars();
@@ -52,7 +52,7 @@ internal sealed partial class Dashboard
         {
             Log(status.Text);
             Report("winget-setup", repair.Visibility == Visibility.Visible, status.Text);
-            repair.IsEnabled=scan.IsEnabled=run.IsEnabled=true; Busy(false);
+            repair.IsEnabled=scan.IsEnabled=run.IsEnabled=appTool.IsEnabled=true; Busy(false);
         }
     }
 }
