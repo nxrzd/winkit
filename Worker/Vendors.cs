@@ -35,8 +35,12 @@ internal static class Vendors
             var extracted = Path.Combine(dir,"assistant");
             Console.WriteLine("Downloading HP Image Assistant 5.3.6 from HP…");
             using var client = new HttpClient { Timeout=TimeSpan.FromMinutes(5) };
-            using (var response = client.GetStreamAsync(url).GetAwaiter().GetResult())
-            using (var dest = File.Create(installer)) response.CopyTo(dest);
+            Spinner.Run("Downloading HP Image Assistant", () =>
+            {
+                using var response = client.GetStreamAsync(url).GetAwaiter().GetResult();
+                using var dest = File.Create(installer);
+                response.CopyTo(dest);
+            });
             if (!Matches(installer,bundle)) return 67;
             int unpack = Run(installer,"/s","/e","/f",extracted);
             if (unpack is not (0 or 1168)) return 68;

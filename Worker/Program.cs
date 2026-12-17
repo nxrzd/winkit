@@ -10,6 +10,8 @@ internal static class Program
     static bool Admin => new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);
     static int Main(string[] args)
     {
+        // An interactive console gets an in-place progress spinner. Pipes (the dashboard's preview) never do.
+        if (!Console.IsOutputRedirected) Spinner.Screen = Console.Out;
         if (args.Length == 2 && args[1] == "--log" && Admin)
         {
             // Elevated GUI tasks run in their own console. Mirror everything to a per-process log the dashboard can
@@ -112,8 +114,8 @@ internal static class Program
         dynamic session = Com("Microsoft.Update.Session");
         session.ClientApplicationID = "WinKit";
         dynamic searcher = session.CreateUpdateSearcher();
-        Console.WriteLine("Searching the configured Windows Update service...");
-        dynamic results = searcher.Search("IsInstalled=0 and IsHidden=0");
+        Console.WriteLine("Searching the configured Windows Update service…");
+        dynamic results = Spinner.Run<dynamic>("Searching for updates", () => searcher.Search("IsInstalled=0 and IsHidden=0"));
         if ((int)results.ResultCode != 2)
         {
             Console.Error.WriteLine($"Incomplete Windows Update search: status {results.ResultCode}");
@@ -146,7 +148,7 @@ internal static class Program
                 {
                     dynamic download = session.CreateUpdateDownloader();
                     download.Updates = collection;
-                    dynamic result = download.Download().GetUpdateResult(0);
+                    dynamic result = Spinner.Run<dynamic>($"Downloading {title}", () => download.Download()).GetUpdateResult(0);
                     Console.WriteLine($"Download HRESULT 0x{(int)result.HResult:X8}");
                     if ((int)result.ResultCode != 2 || !u.IsDownloaded) { failures++; continue; }
                 }
@@ -156,7 +158,7 @@ internal static class Program
                 installer.Updates = collection;
                 installer.AllowSourcePrompts = false;
                 installer.ForceQuiet = true;
-                dynamic installed = installer.Install();
+                dynamic installed = Spinner.Run<dynamic>($"Installing {title}", () => installer.Install());
                 dynamic item = installed.GetUpdateResult(0);
                 Console.WriteLine($"Install HRESULT 0x{(int)item.HResult:X8}");
                 if ((int)item.ResultCode != 2) failures++;
