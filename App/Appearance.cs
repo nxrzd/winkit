@@ -36,7 +36,7 @@ internal sealed partial class Dashboard
             spinner.Foreground=Paint(blue);
             RestyleBars(new TaskBar.Palette(panel, line, ink, night ? 0x8B949Eu : 0x59636Eu, night ? 0x3FB950u : 0x1A7F37u, night ? 0xF85149u : 0xCF222Eu));
             foreach (var link in references.Children.OfType<HyperlinkButton>()) link.Foreground=Paint(blue);
-            foreach (var b in new[]{scan, logs, report, repair, suggest, exit, teams})
+            foreach (var b in new[]{scan, logs, report, repair, suggest, exit, appTool, appUninstall, appReinstall})
             {
                 b.Background=Paint(night ? 0x21262Du : 0xF6F8FAu);
                 b.BorderBrush=Paint(line);

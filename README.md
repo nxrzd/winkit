@@ -31,7 +31,7 @@ WinKit starts in GitHub Dark. The top-right switch selects Light and stores your
 
 **Adobe policy.** The Optional software card shows the live state of the `AllowAllTrustedApps` policy that [accpatch](https://github.com/nxrzd/accpatch) manages, read when the dashboard opens. WinKit only reads it.
 
-**Reinstall Microsoft Teams** (Optional software card) closes the new Teams, uninstalls it with WinGet and installs the current `Microsoft.Teams` release, after a confirmation. Each step gets its own status bar. If the uninstall fails, nothing is reinstalled. Classic Teams is not touched. Revo Uninstaller remains a checkbox in the same card and installs with **Run selected**.
+**Uninstall / reinstall an app** (Optional software card) opens a search box listing every installed app that WinGet can manage (from `winget export`, with names from `winget list`). Pick one, then choose **Reinstall latest** (uninstall, then install the newest version from the same source) or **Uninstall**. Each step has a status bar and is logged with its WinGet exit code. A reinstall stops if the uninstall fails, and the result is confirmed with `winget list` afterwards. New Teams is closed first when it is the selected app. Revo Uninstaller remains a checkbox in the same card and installs with **Run selected**.
 
 **Suggest changes** opens a new WinKit issue in your browser, prefilled with the WinKit version and Windows build. Nothing is sent until you submit it. **Exit** (or the 0 key) closes WinKit when no task is running.
 
