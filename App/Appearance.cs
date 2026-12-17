@@ -33,9 +33,9 @@ internal sealed partial class Dashboard
             output.Background=Paint(night ? 0x010409u : 0xF6F8FAu);
             output.Foreground=Paint(ink);
             output.BorderBrush=Paint(line);
-            bar.Foreground=Paint(blue);
+            spinner.Foreground=Paint(blue);
             foreach (var link in references.Children.OfType<HyperlinkButton>()) link.Foreground=Paint(blue);
-            foreach (var b in new[]{scan, logs, report, repair})
+            foreach (var b in new[]{scan, logs, report, repair, suggest, exit})
             {
                 b.Background=Paint(night ? 0x21262Du : 0xF6F8FAu);
                 b.BorderBrush=Paint(line);

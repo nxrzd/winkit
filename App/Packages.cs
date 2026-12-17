@@ -30,6 +30,7 @@ internal sealed partial class Dashboard
         };
         if (await d.ShowAsync()!=ContentDialogResult.Primary) return;
         repair.IsEnabled=scan.IsEnabled=run.IsEnabled=false;
+        Busy(true);
         try
         {
             status.Text="Setting up WinGet…";
@@ -42,6 +43,6 @@ internal sealed partial class Dashboard
             status.Text=ok ? "WinGet is ready. Run your selection again." : "WinGet unavailable. Check network access and App Installer policy, then reopen WinKit.";
         }
         catch (Exception e) { status.Text=e.Message; }
-        finally { Log(status.Text); repair.IsEnabled=scan.IsEnabled=run.IsEnabled=true; }
+        finally { Log(status.Text); repair.IsEnabled=scan.IsEnabled=run.IsEnabled=true; Busy(false); }
     }
 }

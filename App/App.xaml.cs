@@ -46,7 +46,6 @@ internal sealed partial class Dashboard : Window
     readonly string logName = DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".log";
     readonly StackPanel tasks = new() { Spacing = 6 };
     readonly TextBox output = new() { IsReadOnly = true, AcceptsReturn = true, Height = 160, PlaceholderText = "Task output will appear here.", FontFamily = new FontFamily("Consolas"), TextWrapping = TextWrapping.Wrap };
-    readonly ProgressBar bar = new() { Height = 4 };
     readonly TextBlock status = new() { Text = "Ready", TextWrapping = TextWrapping.Wrap };
     readonly Button run = new() { Content = "Run selected" };
     readonly Button scan = new() { Content = "Scan updates" };
@@ -153,12 +152,17 @@ internal sealed partial class Dashboard : Window
         foreach (var (name,uri) in pages)
             links.Children.Add(new HyperlinkButton { Padding = new Thickness(0,4,0,4), Content = name, NavigateUri = new Uri(uri) });
         tools.Children.Add(links);
+        // Live state of the policy accpatch manages, read once when the dashboard opens.
+        string adobe = AdobePolicyStatus();
+        tools.Children.Add(Label($"Adobe policy: {adobe}", 13));
         page.Children.Add(Label("WinGet tasks accept source and package agreements. Only select software and upgrades you’re authorized to install. WinKit never schedules a restart."));
         var actions = Row();
 
         var logs = new Button { Content = "Open logs" };
         var report = new Button { Content = "Save hardware report" };
         actions.Children.Add(run); actions.Children.Add(scan); actions.Children.Add(logs); actions.Children.Add(report);
+        actions.Children.Add(suggest); actions.Children.Add(exit);
+        WireExtraActions();
         report.Click += (_,_) =>
         {
             try
@@ -174,7 +178,7 @@ internal sealed partial class Dashboard : Window
         repair.Visibility=Winget()==null ? Visibility.Visible : Visibility.Collapsed;
         repair.Click += async (_,_) => await Repair();
         page.Children.Add(repair);
-        page.Children.Add(actions); page.Children.Add(bar); page.Children.Add(status); page.Children.Add(output);
+        page.Children.Add(actions); page.Children.Add(StatusRow()); page.Children.Add(output);
         logs.Click += (_,_) => { try { Directory.CreateDirectory(logDir); Process.Start(new ProcessStartInfo(logDir){UseShellExecute=true}); } catch(Exception e){ Log(e.Message); } };
         scan.Click += async (_,_) => await Execute(true, tools);
         run.Click += async (_,_) => await Execute(false, tools);
@@ -208,18 +212,18 @@ internal sealed partial class Dashboard : Window
         Theme(scroll,toggle,left,right,device,logs,report);
         Content = scroll;
         foreach (var line in Hardware.Summary(machine)) Log(line);
+        Log($"Adobe policy: {adobe}");
         status.Text = "Ready. Scan first to review Windows Update offers.";
     }
 
     void Log(string line)
     {
         string entry = $"[{DateTime.Now:T}] {line}\r\n";
-        string content = output.Text + entry;
-        output.Text = content.Length > 16000 ? content[^16000..] : content;
-        ScrollLog();
+        committed += entry;
+        RenderOutput();
 
         try { Directory.CreateDirectory(logDir); File.AppendAllText(Path.Combine(logDir,logName),entry); }
-        catch (Exception e) { output.Text += "Cannot write log: " + e.Message; }
+        catch (Exception e) { committed += "Cannot write log: " + e.Message + "\r\n"; RenderOutput(); }
     }
 
     // A TextBox stays at the top when its text is replaced, which hides the newest output of a long task.
@@ -268,12 +272,10 @@ internal sealed partial class Dashboard : Window
         if (!admin) start.StandardOutputEncoding = start.StandardErrorEncoding = System.Text.Encoding.UTF8;
         if (admin) start.Verb = "runas";
         using var p = Process.Start(start) ?? throw new Exception("Could not start process.");
-        async Task Pump(StreamReader reader)
-        {
-            while (await reader.ReadLineAsync() is string line) if (line.Trim().Length > 1) Log(line);
-        }
-        if (!admin) await Task.WhenAll(Pump(p.StandardOutput),Pump(p.StandardError));
+        // Stream keeps WinGet's carriage-return redraws (spinner, download bar) on one line instead of one per frame.
+        if (!admin) await Task.WhenAll(Stream(p.StandardOutput),Stream(p.StandardError));
         await p.WaitForExitAsync();
+        SetLive("");
         if (admin && file==worker)
         {
             var trace = Path.Combine(logDir,$"worker-{p.Id}.log");
@@ -288,7 +290,7 @@ internal sealed partial class Dashboard : Window
     async Task Execute(bool preview, StackPanel tools)
     {
         repair.IsEnabled = run.IsEnabled = scan.IsEnabled = tasks.IsHitTestVisible = tools.IsHitTestVisible = false;
-        bar.IsIndeterminate = true;
+        Busy(true);
         try
         {
             Plan plan = Plan.None;
@@ -370,7 +372,7 @@ internal sealed partial class Dashboard : Window
         {
             Log(status.Text);
             repair.IsEnabled = run.IsEnabled = scan.IsEnabled = tasks.IsHitTestVisible = tools.IsHitTestVisible = true;
-            bar.IsIndeterminate = false;
+            Busy(false);
         }
     }
 }
