@@ -104,6 +104,7 @@ internal sealed partial class Dashboard
         }
         LockForAppTask(tools, true);
         ResetBars();
+        BeginAction();
         var bar = AddBar("Read installed apps");
         bar.Set(TaskBar.State.Running, "Running");
         status.Text = "Reading the apps WinGet can manage…";
@@ -143,6 +144,7 @@ internal sealed partial class Dashboard
             try { File.Delete(file); } catch (IOException) { } catch (UnauthorizedAccessException) { }
             CloseBars("Not run");
             Log(status.Text);
+            Report("app-list", bar.Current == TaskBar.State.Failed, status.Text);
             LockForAppTask(tools, false);
             SetAppChoice(null);
         }
@@ -203,6 +205,7 @@ internal sealed partial class Dashboard
 
         LockForAppTask(tools, true);
         ResetBars();
+        BeginAction();
         var remove = AddBar($"Uninstall {app.Name}");
         var install = reinstall ? AddBar($"Install latest {app.Name}") : null;
         var verify = AddBar(reinstall ? "Check it is installed" : "Check it is removed");
@@ -256,6 +259,8 @@ internal sealed partial class Dashboard
         {
             CloseBars("Not run");
             Log(status.Text);
+            // The package ID is a public WinGet catalog name, kept so failures can be grouped by app.
+            Report(reinstall ? "app-reinstall" : "app-uninstall", bars.Any(b => b.Current == TaskBar.State.Failed), $"{app.Id}: {status.Text}");
             LockForAppTask(tools, false);
             if (chosenApp != null) SetAppChoice(chosenApp);
         }

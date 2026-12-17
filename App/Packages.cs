@@ -31,6 +31,7 @@ internal sealed partial class Dashboard
         if (await d.ShowAsync()!=ContentDialogResult.Primary) return;
         repair.IsEnabled=scan.IsEnabled=run.IsEnabled=appTool.IsEnabled=false;
         Busy(true);
+        BeginAction();
         ResetBars();
         var bar = AddBar("Set up WinGet");
         try
@@ -47,6 +48,11 @@ internal sealed partial class Dashboard
             bar.Set(ok ? TaskBar.State.Done : TaskBar.State.Failed, ok ? "Ready" : "Unavailable");
         }
         catch (Exception e) { status.Text=e.Message; bar.Set(TaskBar.State.Failed, e.Message); }
-        finally { Log(status.Text); repair.IsEnabled=scan.IsEnabled=run.IsEnabled=appTool.IsEnabled=true; Busy(false); }
+        finally
+        {
+            Log(status.Text);
+            Report("winget-setup", repair.Visibility == Visibility.Visible, status.Text);
+            repair.IsEnabled=scan.IsEnabled=run.IsEnabled=appTool.IsEnabled=true; Busy(false);
+        }
     }
 }
