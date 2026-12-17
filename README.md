@@ -31,6 +31,8 @@ WinKit starts in GitHub Dark. The top-right switch selects Light and stores your
 
 **Adobe policy.** The Optional software card shows the live state of the `AllowAllTrustedApps` policy that [accpatch](https://github.com/nxrzd/accpatch) manages, read when the dashboard opens. WinKit only reads it.
 
+**Reinstall Microsoft Teams** (Optional software card) closes the new Teams, uninstalls it with WinGet and installs the current `Microsoft.Teams` release, after a confirmation. Each step gets its own status bar. If the uninstall fails, nothing is reinstalled. Classic Teams is not touched. Revo Uninstaller remains a checkbox in the same card and installs with **Run selected**.
+
 **Suggest changes** opens a new WinKit issue in your browser, prefilled with the WinKit version and Windows build. Nothing is sent until you submit it. **Exit** (or the 0 key) closes WinKit when no task is running.
 
 **Save hardware report** writes hardware-report.json to the Logs folder. It lists hardware models, driver services and the Windows build. It holds no computer or user name, serial number, UUID, MAC or IP address, and no device instance IDs. Nothing is sent anywhere.

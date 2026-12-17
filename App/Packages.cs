@@ -29,7 +29,7 @@ internal sealed partial class Dashboard
             RequestedTheme=((FrameworkElement)Content).RequestedTheme
         };
         if (await d.ShowAsync()!=ContentDialogResult.Primary) return;
-        repair.IsEnabled=scan.IsEnabled=run.IsEnabled=false;
+        repair.IsEnabled=scan.IsEnabled=run.IsEnabled=teams.IsEnabled=false;
         Busy(true);
         ResetBars();
         var bar = AddBar("Set up WinGet");
@@ -47,6 +47,6 @@ internal sealed partial class Dashboard
             bar.Set(ok ? TaskBar.State.Done : TaskBar.State.Failed, ok ? "Ready" : "Unavailable");
         }
         catch (Exception e) { status.Text=e.Message; bar.Set(TaskBar.State.Failed, e.Message); }
-        finally { Log(status.Text); repair.IsEnabled=scan.IsEnabled=run.IsEnabled=true; Busy(false); }
+        finally { Log(status.Text); repair.IsEnabled=scan.IsEnabled=run.IsEnabled=teams.IsEnabled=true; Busy(false); }
     }
 }
