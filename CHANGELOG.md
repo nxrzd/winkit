@@ -2,6 +2,20 @@
 
 All notable changes to WinKit. Versions match `Directory.Build.props` and the installer.
 
+## Unreleased
+
+### Fixed
+- The **Activation** link did nothing. It's now an **Activation status** button that prints the licence state with `slmgr` in the terminal and opens Settings > Activation.
+
+### Added
+- **Cancel** while any task runs. It stops the running WinGet command, including **Upgrade installed apps**, with its installer, and skips the rest of the queue. Administrator console tasks finish first.
+- **Upgrade installed apps** now passes `--include-unknown`, so apps whose installed version WinGet can't read are upgraded too.
+- **Install technology notice.** When WinGet skips upgrades because the newer version uses a different install technology, a notice offers **Retry these apps**. It retries each pending upgrade in its own WinGet process, then, after a confirmation listing them, uninstalls and reinstalls the latest version of the ones WinGet still refuses (`0x8A15008E`). Each step gets a status bar and is logged, and Cancel works.
+- **Adobe policy Enable / Disable** buttons. They run accpatch's options in an administrator console and copy the result into the terminal. New worker modes: `adobe-status`, `adobe-enable`, `adobe-disable`.
+- **Debloat Windows (Talon)** under Optional software. It's opt-in, runs last, comes after two confirmations including a fresh-install-only data-loss warning, and runs Raven's official installer command as administrator with a transcript copied to the terminal.
+- **Resizable** checkbox under the terminal. Dragging resizes it within the window bounds.
+- **Settings** menu (top right) with the theme and usage report switches, moved out of the header.
+
 ## 0.3.0 (2026-12-17)
 
 ### Added
