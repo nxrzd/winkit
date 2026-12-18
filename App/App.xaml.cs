@@ -331,7 +331,7 @@ internal sealed partial class Dashboard : Window
                 queue.Add("install -e --source msstore --id " + (vantage.SelectedIndex == 1 ? "9NR5B8GVVM13" : "9WZDNCRFJ4MV"));
             foreach (var (check,id) in packages)
                 if (check.IsChecked == true) queue.Add("install -e --source winget --id " + id);
-            if (apps.IsChecked == true) queue.Add("upgrade --all --source winget");
+            if (apps.IsChecked == true) queue.Add("upgrade --all --include-unknown --source winget");
             if (!preview && plan==Plan.None && !request && queue.Count == 0) { status.Text = "Select a task first."; return; }
             if (request && vendor=="dell" && Hardware.DellTool==null)
                 queue.Add("install -e --source winget --id Dell.CommandUpdate.Universal");
