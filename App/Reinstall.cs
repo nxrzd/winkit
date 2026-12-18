@@ -142,7 +142,7 @@ internal sealed partial class Dashboard
         finally
         {
             try { File.Delete(file); } catch (IOException) { } catch (UnauthorizedAccessException) { }
-            CloseBars("Not run");
+            CloseBars(cancelRequested ? "Cancelled" : "Not run");
             Log(status.Text);
             Report("app-list", bar.Current == TaskBar.State.Failed, status.Text);
             LockForAppTask(tools, false);
@@ -220,6 +220,12 @@ internal sealed partial class Dashboard
             status.Text = $"Uninstalling {app.Id}…";
             remove.Set(TaskBar.State.Running, "Running");
             int removed = await Launch(winget, "uninstall" + target + " --silent" + AgreeSources);
+            if (cancelRequested)
+            {
+                remove.Set(TaskBar.State.Skipped, "Cancelled");
+                status.Text = $"Cancelled while uninstalling {app.Id}. Check whether it is still installed before trying again.";
+                return;
+            }
             if (removed == NoInstalledPackage) remove.Set(TaskBar.State.Done, "Was not installed");
             else if (removed != 0)
             {
@@ -234,6 +240,12 @@ internal sealed partial class Dashboard
                 status.Text = $"Installing the latest {app.Id}…";
                 install.Set(TaskBar.State.Running, "Running");
                 int installed = await Launch(winget, "install" + target + " --silent --accept-package-agreements" + AgreeSources);
+                if (cancelRequested)
+                {
+                    install.Set(TaskBar.State.Skipped, "Cancelled");
+                    status.Text = $"Cancelled while installing {app.Id}. It may not be installed now; choose Reinstall latest again to finish.";
+                    return;
+                }
                 if (installed != 0)
                 {
                     install.Set(TaskBar.State.Failed, $"Failed, exit 0x{installed:X8}");
@@ -257,7 +269,7 @@ internal sealed partial class Dashboard
         catch (Exception e) { status.Text = e.Message; }
         finally
         {
-            CloseBars("Not run");
+            CloseBars(cancelRequested ? "Cancelled" : "Not run");
             Log(status.Text);
             // The package ID is a public WinGet catalog name, kept so failures can be grouped by app.
             Report(reinstall ? "app-reinstall" : "app-uninstall", bars.Any(b => b.Current == TaskBar.State.Failed), $"{app.Id}: {status.Text}");

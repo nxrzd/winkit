@@ -73,10 +73,7 @@ internal sealed partial class Dashboard : Window
         var heading = new Grid();
         var toggle = new ToggleSwitch { OnContent="GitHub Dark", OffContent="Light", HorizontalAlignment=HorizontalAlignment.Right };
         heading.Children.Add(Label("WinKit", 30));
-        var switches = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16, HorizontalAlignment = HorizontalAlignment.Right };
-        switches.Children.Add(telemetryToggle);
-        switches.Children.Add(toggle);
-        heading.Children.Add(switches);
+        heading.Children.Add(SettingsButton(toggle));
         page.Children.Add(heading);
         page.Children.Add(TelemetryControls());
         bool lenovo = vendor=="lenovo";
@@ -167,7 +164,8 @@ internal sealed partial class Dashboard : Window
         var logs = new Button { Content = "Open logs" };
         var report = new Button { Content = "Save hardware report" };
         actions.Children.Add(run); actions.Children.Add(scan); actions.Children.Add(logs); actions.Children.Add(report);
-        actions.Children.Add(suggest); actions.Children.Add(exit);
+        actions.Children.Add(cancel); actions.Children.Add(suggest); actions.Children.Add(exit);
+        WireCancel();
         WireExtraActions();
         report.Click += (_,_) =>
         {
@@ -278,9 +276,14 @@ internal sealed partial class Dashboard : Window
         if (!admin) start.StandardOutputEncoding = start.StandardErrorEncoding = System.Text.Encoding.UTF8;
         if (admin) start.Verb = "runas";
         using var p = Process.Start(start) ?? throw new Exception("Could not start process.");
-        // Stream keeps WinGet's carriage-return redraws (spinner, download bar) on one line instead of one per frame.
-        if (!admin) await Task.WhenAll(Stream(p.StandardOutput),Stream(p.StandardError));
-        await p.WaitForExitAsync();
+        running = p; runningAdmin = admin;
+        try
+        {
+            // Stream keeps WinGet's carriage-return redraws (spinner, download bar) on one line instead of one per frame.
+            if (!admin) await Task.WhenAll(Stream(p.StandardOutput),Stream(p.StandardError));
+            await p.WaitForExitAsync();
+        }
+        finally { running = null; }
         SetLive("");
         if (admin && file==worker)
         {
@@ -347,7 +350,7 @@ internal sealed partial class Dashboard : Window
             var wingetBars = preview ? new List<TaskBar>() : queue.Select(cmd => AddBar(QueueLabel(cmd))).ToList();
             TaskBar? updateBar = preview || plan!=Plan.None ? AddBar(preview ? "Scan Windows Update" : "Install Windows updates") : null;
             TaskBar? vendorBar = !preview && request ? AddBar(lenovo ? "Lenovo SU Helper request" : $"{(vendor=="hp" ? "HP Image Assistant" : "Dell Command Update")} drivers") : null;
-            if (!preview) for (int i = 0; i < queue.Count; i++)
+            if (!preview) for (int i = 0; i < queue.Count && !cancelRequested; i++)
             {
                 string cmd = queue[i];
                 var bar = wingetBars[i];
@@ -356,12 +359,14 @@ internal sealed partial class Dashboard : Window
                 try
                 {
                     int result = await Launch(winget!,cmd + " --silent --disable-interactivity --accept-source-agreements --accept-package-agreements");
+                    if (cancelRequested) { bar.Set(TaskBar.State.Skipped, "Cancelled"); break; }
                     if (result == unchecked((int)0x8A15002B)) { Log("No applicable upgrade."); bar.Set(TaskBar.State.Done, "Nothing to upgrade"); }
                     else if (result != 0) { failed++; bar.Set(TaskBar.State.Failed, $"Failed, exit 0x{result:X8}"); }
                     else bar.Set(TaskBar.State.Done, "Done");
                 }
                 catch (Exception e) { Log(e.Message); failed++; bar.Set(TaskBar.State.Failed, e.Message); }
             }
+            if (cancelRequested) { status.Text = $"Cancelled. Failed tasks before cancelling: {failed}."; return; }
             if (updateBar != null)
             {
                 status.Text = preview ? "Scanning Windows Update…" : "Applying eligible updates. Results will appear here when the worker finishes.";
@@ -382,6 +387,7 @@ internal sealed partial class Dashboard : Window
                 updateBar.Set(TaskBar.State.Done, preview ? "Scan complete" : "Done");
             }
             string extra = "";
+            if (cancelRequested) { status.Text = "Cancelled after Windows Update finished. The manufacturer pass was skipped."; return; }
             if (vendorBar != null)
             {
                 status.Text = $"Running {vendor.ToUpperInvariant()} driver utility…";
@@ -412,7 +418,7 @@ internal sealed partial class Dashboard : Window
         catch (Exception e) { status.Text = e.Message; }
         finally
         {
-            CloseBars("Not run");
+            CloseBars(cancelRequested ? "Cancelled" : "Not run");
             Log(status.Text);
             if (began) Report(preview ? "scan" : "run", bars.Any(b => b.Current == TaskBar.State.Failed), status.Text);
             repair.IsEnabled = run.IsEnabled = scan.IsEnabled = tasks.IsHitTestVisible = tools.IsHitTestVisible = true;

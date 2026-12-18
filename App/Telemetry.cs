@@ -8,7 +8,7 @@ namespace WinKit;
 
 // Anonymous usage and error reports.
 //
-// On by default and switched off with the toggle in the header; the choice is stored in
+// On by default and switched off in Settings (top right); the choice is stored in
 // %LOCALAPPDATA%\WinKit\telemetry.txt. Reports go only to the endpoint baked in at build time
 // (MSBuild property TelemetryEndpoint, see Directory.Build.props). With no endpoint nothing is sent at all.
 // The app holds no key or token: the receiving service is responsible for its own validation.
@@ -27,7 +27,7 @@ internal sealed partial class Dashboard
 
     static readonly HttpClient TelemetryClient = new() { Timeout = TimeSpan.FromSeconds(10) };
     readonly string telemetryPreference = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WinKit", "telemetry.txt");
-    readonly ToggleSwitch telemetryToggle = new() { OnContent = "Send anonymous usage reports", OffContent = "Usage reports off", HorizontalAlignment = HorizontalAlignment.Right };
+    readonly ToggleSwitch telemetryToggle = new() { OnContent = "Send anonymous usage reports", OffContent = "Usage reports off", };
     readonly List<int> exitCodes = [];
     DateTime actionStarted = DateTime.Now;
 
@@ -49,11 +49,11 @@ internal sealed partial class Dashboard
         ToolTipService.SetToolTip(telemetryToggle, TelemetryEndpoint == null
             ? "No report service is configured in this build, so nothing is sent."
             : "Anonymous: action results, exit codes, Windows build and basic hardware. No names, IDs or addresses.");
-        telemetryToggle.Toggled += (_, _) =>
+        telemetryToggle.RegisterPropertyChangedCallback(ToggleSwitch.IsOnProperty, (_, _) =>
         {
             SaveTelemetryChoice(telemetryToggle.IsOn);
             Log(telemetryToggle.IsOn ? "Anonymous usage reports switched on." : "Anonymous usage reports switched off. Nothing will be sent.");
-        };
+        });
         var panel = new StackPanel { Spacing = 6 };
         if (firstRun)
         {
@@ -61,7 +61,7 @@ internal sealed partial class Dashboard
             {
                 IsOpen = true, Severity = InfoBarSeverity.Informational, Title = "Anonymous usage reports are on",
                 Message = "WinKit sends anonymous results of each task, with the Windows build and basic hardware, to help fix problems. "
-                    + "No names, serial numbers or network addresses are included. You can switch this off at any time with the switch at the top right."
+                    + "No names, serial numbers or network addresses are included. You can switch this off at any time in Settings at the top right."
             };
             notice.Closed += (_, _) => SaveTelemetryChoice(telemetryToggle.IsOn);
             panel.Children.Add(notice);

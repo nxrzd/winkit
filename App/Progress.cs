@@ -36,6 +36,7 @@ internal sealed partial class Dashboard
     {
         busyCount = Math.Max(0, busyCount + (on ? 1 : -1));
         exit.IsEnabled = busyCount == 0;
+        if (busyCount == (on ? 1 : 0)) ShowCancel(on);
         if (busyCount > 0)
         {
             if (spin != null) return;

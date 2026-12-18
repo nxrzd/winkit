@@ -2,6 +2,12 @@
 
 All notable changes to WinKit. Versions match `Directory.Build.props` and the installer.
 
+## Unreleased
+
+### Added
+- **Cancel** while any task runs. It stops the running WinGet command, including **Upgrade installed apps**, with its installer, and skips the rest of the queue. Administrator console tasks finish first.
+- **Settings** menu (top right) with the theme and usage report switches, moved out of the header.
+
 ## 0.3.0 (2026-12-17)
 
 ### Added
