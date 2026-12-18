@@ -105,7 +105,7 @@ internal sealed partial class Dashboard
                     string done = Escapes.Replace(line.ToString(), "");
                     line.Clear();
                     SetLive("");
-                    if (done.Trim().Length > 1) Log(done);
+                    if (done.Trim().Length > 1) { Log(done); WatchForTechMismatch(done); }
                 }
                 else line.Append(c);
             }

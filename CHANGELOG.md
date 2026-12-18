@@ -7,6 +7,7 @@ All notable changes to WinKit. Versions match `Directory.Build.props` and the in
 ### Added
 - **Cancel** while any task runs. It stops the running WinGet command, including **Upgrade installed apps**, with its installer, and skips the rest of the queue. Administrator console tasks finish first.
 - **Upgrade installed apps** now passes `--include-unknown`, so apps whose installed version WinGet can't read are upgraded too.
+- **Install technology notice.** When WinGet skips upgrades because the newer version uses a different install technology, a notice offers **Retry these apps**. It retries each pending upgrade in its own WinGet process, then, after a confirmation listing them, uninstalls and reinstalls the latest version of the ones WinGet still refuses (`0x8A15008E`). Each step gets a status bar and is logged, and Cancel works.
 - **Settings** menu (top right) with the theme and usage report switches, moved out of the header.
 
 ## 0.3.0 (2026-12-17)

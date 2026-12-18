@@ -182,7 +182,7 @@ internal sealed partial class Dashboard : Window
         repair.Visibility=Winget()==null ? Visibility.Visible : Visibility.Collapsed;
         repair.Click += async (_,_) => await Repair();
         page.Children.Add(repair);
-        page.Children.Add(actions); page.Children.Add(StatusRow()); page.Children.Add(taskBars); page.Children.Add(output);
+        page.Children.Add(actions); page.Children.Add(StatusRow()); page.Children.Add(TechNotice(tools)); page.Children.Add(taskBars); page.Children.Add(output);
         logs.Click += (_,_) => { try { Directory.CreateDirectory(logDir); Process.Start(new ProcessStartInfo(logDir){UseShellExecute=true}); } catch(Exception e){ Log(e.Message); } };
         scan.Click += async (_,_) => await Execute(true, tools);
         run.Click += async (_,_) => await Execute(false, tools);
@@ -347,6 +347,8 @@ internal sealed partial class Dashboard : Window
             ResetBars();
             BeginAction();
             began = true;
+            sawTechMismatch = false;
+            techNotice.IsOpen = false;
             var wingetBars = preview ? new List<TaskBar>() : queue.Select(cmd => AddBar(QueueLabel(cmd))).ToList();
             TaskBar? updateBar = preview || plan!=Plan.None ? AddBar(preview ? "Scan Windows Update" : "Install Windows updates") : null;
             TaskBar? vendorBar = !preview && request ? AddBar(lenovo ? "Lenovo SU Helper request" : $"{(vendor=="hp" ? "HP Image Assistant" : "Dell Command Update")} drivers") : null;
@@ -414,12 +416,15 @@ internal sealed partial class Dashboard : Window
                 vendorBar.Set(failed > failedBefore ? TaskBar.State.Failed : TaskBar.State.Done, extra.Trim());
             }
             status.Text = (preview ? "Scan complete." : $"Queue finished. Failed tasks: {failed}.") + extra;
+            if (sawTechMismatch && !cancelRequested) status.Text += " Some apps need a reinstall to upgrade.";
         }
         catch (Exception e) { status.Text = e.Message; }
         finally
         {
             CloseBars(cancelRequested ? "Cancelled" : "Not run");
             Log(status.Text);
+            // WinGet skipped upgrades that need a different install technology: offer a retry.
+            if (!preview && sawTechMismatch && !cancelRequested) techNotice.IsOpen = true;
             if (began) Report(preview ? "scan" : "run", bars.Any(b => b.Current == TaskBar.State.Failed), status.Text);
             repair.IsEnabled = run.IsEnabled = scan.IsEnabled = tasks.IsHitTestVisible = tools.IsHitTestVisible = true;
             Busy(false);
