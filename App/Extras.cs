@@ -11,7 +11,7 @@ internal sealed partial class Dashboard
 {
     // ---- Resizable terminal ----------------------------------------------------------------------------------
     const double TerminalMin = 120, TerminalDefault = 160;
-    readonly CheckBox resizable = new() { Content = "Resizable" };
+    readonly CheckBox resizable = new() { Content = "Resizable?" };
     readonly Thumb grip = new() { Height = 8, Visibility = Visibility.Collapsed, Margin = new Thickness(0, 2, 0, 0) };
 
     UIElement TerminalPanel()
