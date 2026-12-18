@@ -61,6 +61,7 @@ internal static class Program
                 Console.WriteLine($"Present devices read: {machine.Devices.Count}");
                 return 0;
             }
+            if (args[0] == "adobe-status") return Adobe(args[0]);
             if (args[0] == "report")
             {
                 Console.WriteLine(Hardware.Report(Hardware.Detect(), typeof(Program).Assembly.GetName().Version?.ToString() ?? ""));
@@ -72,9 +73,10 @@ internal static class Program
             // Reject unknown modes before the elevation check, so a typo reports 64 instead of 5.
             int bits = 0;
             bool apply = args[0].StartsWith("apply-") && int.TryParse(args[0][6..], out bits) && bits is > 0 and <= (int)Plan.All;
-            if (!apply && args[0] is not ("software" or "drivers" or "both" or "auto" or "hp" or "dell" or "lenovo")) return 64;
+            if (!apply && args[0] is not ("software" or "drivers" or "both" or "auto" or "hp" or "dell" or "lenovo" or "adobe-enable" or "adobe-disable")) return 64;
             if (!Admin) return 5;
             if (apply) return Update((Plan)bits,false);
+            if (args[0].StartsWith("adobe-")) return Adobe(args[0]);
             if (args[0] == Hardware.Current && args[0].Length > 0 && Com("Microsoft.Update.SystemInfo").RebootRequired) return 3010;
             return args[0] switch
             {
@@ -93,6 +95,31 @@ internal static class Program
             Console.Error.WriteLine($"0x{ex.HResult:X8} {ex}");
             return 70;
         }
+    }
+
+    // The accpatch policy (HKLM\SOFTWARE\Policies\Microsoft\Windows\Appx\AllowAllTrustedApps), with the same
+    // meaning and messages as adobe_patch.ps1: enable sets it to 1, disable removes the value.
+    static int Adobe(string mode)
+    {
+        const string key = @"SOFTWARE\Policies\Microsoft\Windows\Appx", name = "AllowAllTrustedApps";
+        if (mode == "adobe-enable")
+        {
+            using var k = Registry.LocalMachine.CreateSubKey(key, true);
+            k.SetValue(name, 1, RegistryValueKind.DWord);
+            Console.WriteLine("[ OK ] Policy ENABLED: AllowAllTrustedApps = 1");
+        }
+        else if (mode == "adobe-disable")
+        {
+            using var k = Registry.LocalMachine.OpenSubKey(key, true);
+            if (k?.GetValue(name) == null) Console.WriteLine("[ INFO ] Nothing to disable: AllowAllTrustedApps is not set.");
+            else { k.DeleteValue(name); Console.WriteLine("[ OK ] Policy DISABLED (value removed)"); }
+        }
+        using (var k = Registry.LocalMachine.OpenSubKey(key))
+        {
+            var value = k?.GetValue(name);
+            Console.WriteLine(value == null ? "Status: DISABLED (AllowAllTrustedApps not set)" : $"Status: ENABLED (AllowAllTrustedApps = {value})");
+        }
+        return 0;
     }
 
     static int RequestLenovo()

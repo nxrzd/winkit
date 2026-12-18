@@ -148,8 +148,14 @@ internal sealed partial class Dashboard : Window
         }
         tools.Children.Add(Label("Installed apps", 18));
         tools.Children.Add(AppToolPanel(tools));
+        tools.Children.Add(talon);
+        ToolTipService.SetToolTip(talon, "Runs Talon by Raven after all other tasks. Fresh Windows installs only.");
+        var activation = new Button { Content = "Activation status" };
+        ToolTipService.SetToolTip(activation, "Shows the Windows licence state in the terminal and opens Settings > Activation.");
+        activation.Click += async (_,_) => await ShowActivation(tools);
+        tools.Children.Add(activation);
         var links = references;
-        var pages = new List<(string,string)> { ("Activation","ms-settings:activation"), ("Talon docs","https://github.com/ravendevteam/talon"), ("Adobe repair","https://github.com/nxrzd/accpatch") };
+        var pages = new List<(string,string)> { ("Talon docs","https://github.com/ravendevteam/talon"), ("accpatch","https://github.com/nxrzd/accpatch") };
         if (machine.Gpus.Any(g => g.Vendor == "nvidia")) pages.Add(("NVIDIA drivers","https://www.nvidia.com/en-us/drivers/"));
         if (machine.Platform == "amd" || machine.Gpus.Any(g => g.Vendor == "amd")) pages.Add(("AMD drivers","https://www.amd.com/en/support/download/drivers.html"));
         foreach (var (name,uri) in pages)
@@ -157,7 +163,7 @@ internal sealed partial class Dashboard : Window
         tools.Children.Add(links);
         // Live state of the policy accpatch manages, read once when the dashboard opens.
         string adobe = AdobePolicyStatus();
-        tools.Children.Add(Label($"Adobe policy: {adobe}", 13));
+        tools.Children.Add(AdobePanel(tools));
         page.Children.Add(Label("WinGet tasks accept source and package agreements. Only select software and upgrades you’re authorized to install. WinKit never schedules a restart."));
         var actions = Row();
 
@@ -182,7 +188,7 @@ internal sealed partial class Dashboard : Window
         repair.Visibility=Winget()==null ? Visibility.Visible : Visibility.Collapsed;
         repair.Click += async (_,_) => await Repair();
         page.Children.Add(repair);
-        page.Children.Add(actions); page.Children.Add(StatusRow()); page.Children.Add(TechNotice(tools)); page.Children.Add(taskBars); page.Children.Add(output);
+        page.Children.Add(actions); page.Children.Add(StatusRow()); page.Children.Add(TechNotice(tools)); page.Children.Add(taskBars); page.Children.Add(TerminalPanel());
         logs.Click += (_,_) => { try { Directory.CreateDirectory(logDir); Process.Start(new ProcessStartInfo(logDir){UseShellExecute=true}); } catch(Exception e){ Log(e.Message); } };
         scan.Click += async (_,_) => await Execute(true, tools);
         run.Click += async (_,_) => await Execute(false, tools);
@@ -332,7 +338,13 @@ internal sealed partial class Dashboard : Window
             foreach (var (check,id) in packages)
                 if (check.IsChecked == true) queue.Add("install -e --source winget --id " + id);
             if (apps.IsChecked == true) queue.Add("upgrade --all --include-unknown --source winget");
-            if (!preview && plan==Plan.None && !request && queue.Count == 0) { status.Text = "Select a task first."; return; }
+            bool debloat = !preview && talon.IsChecked == true;
+            if (!preview && plan==Plan.None && !request && queue.Count == 0 && !debloat) { status.Text = "Select a task first."; return; }
+            if (debloat && !await ConfirmTalon())
+            {
+                debloat = false;
+                if (plan==Plan.None && !request && queue.Count == 0) { status.Text = "Talon was not run. Nothing else was selected."; return; }
+            }
             if (request && vendor=="dell" && Hardware.DellTool==null)
                 queue.Add("install -e --source winget --id Dell.CommandUpdate.Universal");
             string? winget = Winget();
@@ -351,7 +363,9 @@ internal sealed partial class Dashboard : Window
             techNotice.IsOpen = false;
             var wingetBars = preview ? new List<TaskBar>() : queue.Select(cmd => AddBar(QueueLabel(cmd))).ToList();
             TaskBar? updateBar = preview || plan!=Plan.None ? AddBar(preview ? "Scan Windows Update" : "Install Windows updates") : null;
+            TaskBar? talonBar = null;
             TaskBar? vendorBar = !preview && request ? AddBar(lenovo ? "Lenovo SU Helper request" : $"{(vendor=="hp" ? "HP Image Assistant" : "Dell Command Update")} drivers") : null;
+            if (debloat) talonBar = AddBar("Debloat Windows (Talon)");
             if (!preview) for (int i = 0; i < queue.Count && !cancelRequested; i++)
             {
                 string cmd = queue[i];
@@ -415,6 +429,7 @@ internal sealed partial class Dashboard : Window
                 else extra = lenovo ? " Lenovo job requested. Check Vantage for completion." : " Manufacturer driver pass complete.";
                 vendorBar.Set(failed > failedBefore ? TaskBar.State.Failed : TaskBar.State.Done, extra.Trim());
             }
+            if (talonBar != null && !cancelRequested && !await RunTalon(talonBar)) failed++;
             status.Text = (preview ? "Scan complete." : $"Queue finished. Failed tasks: {failed}.") + extra;
             if (sawTechMismatch && !cancelRequested) status.Text += " Some apps need a reinstall to upgrade.";
         }
