@@ -2,7 +2,7 @@
 
 All notable changes to WinKit. Versions match `Directory.Build.props` and the installer.
 
-## Unreleased
+## 0.4.0 (2026-12-29)
 
 ### Fixed
 - The **Activation** link did nothing. It's now an **Activation status** button that prints the licence state with `slmgr` in the terminal and opens Settings > Activation.
@@ -15,6 +15,7 @@ All notable changes to WinKit. Versions match `Directory.Build.props` and the in
 - **Debloat Windows (Talon)** under Optional software. It's opt-in, runs last, comes after two confirmations including a fresh-install-only data-loss warning, and runs Raven's official installer command as administrator with a transcript copied to the terminal.
 - **Resizable** checkbox under the terminal. Dragging resizes it within the window bounds.
 - **Settings** menu (top right) with the theme and usage report switches, moved out of the header.
+- **GitHub Releases.** A push to main whose version has no release yet publishes one with `WinKit-windows-x64.zip`.
 
 ## 0.3.0 (2026-12-17)
 

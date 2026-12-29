@@ -4,8 +4,8 @@ Native Windows 11 x64 setup assistant for technicians. This is an unsigned engin
 
 ## Get the installer
 
-1. Open [Windows builds](https://github.com/nxrzd/winkit/actions/workflows/windows.yml). Sign in and select a successful build of main.
-2. Download the **WinKit-windows-x64** artifact. Extract the entire ZIP to a trusted USB drive. The installer includes the x64 .NET and Windows App SDK runtimes. No Git or SDK is required on the target.
+1. Download [WinKit-windows-x64.zip](https://github.com/nxrzd/winkit/releases/latest/download/WinKit-windows-x64.zip). The link always serves the newest [release](https://github.com/nxrzd/winkit/releases) and needs no sign-in. Unreleased builds of main are under [Windows builds](https://github.com/nxrzd/winkit/actions/workflows/windows.yml), which needs a sign-in.
+2. Extract the entire ZIP to a trusted USB drive. The installer includes the x64 .NET and Windows App SDK runtimes. No Git or SDK is required on the target.
 3. Launch WinKit-Setup.exe, or run the adjacent Setup.ps1 from a normal x64 Windows PowerShell session. Approve UAC when asked. Keep the EXE, SHA-256 file and script together. The checksum detects corruption only. Verify the release source independently.
 4. Select **Scan updates**. Review the offers, choose tasks and use **Run selected**. Reboot manually when requested and repeat the scan.
 
@@ -17,14 +17,16 @@ For a clean image without a working network adapter, add **only** approved extra
 
 PnPUtil stages the supplied INFs and installs applicable drivers. If no device needs one of them (PnPUtil exit 259), the script warns and carries on. Join Wi-Fi if necessary. The local installer works offline. Online tasks still need connectivity and WinGet tasks need App Installer. If scripts are blocked by policy, use the installer directly or your managed deployment channel.
 
-## Version 0.3.0
+## Version 0.4.0
 
-New in 0.3.0 (full list in [CHANGELOG.md](CHANGELOG.md)):
+New in 0.4.0 (full list in [CHANGELOG.md](CHANGELOG.md)):
 
-- **Uninstall / reinstall an app**: search any WinGet-managed app, then reinstall the latest version or uninstall it, with checks and logging at each step.
-- **Status bar per task**, with a multicolour border while it runs, plus a WinGet-style in-place spinner.
-- **Anonymous usage and error reports**: on by default, with an off switch. Builds without a report endpoint send nothing.
-- **Suggest changes**, **Exit** (the 0 key) and the **Adobe policy** status from accpatch.
+- **Cancel** stops the running WinGet task and skips the rest of the queue.
+- **Settings** menu with the theme and usage report switches.
+- **Install technology notice** offers a retry when WinGet skips upgrades.
+- **Adobe policy Enable / Disable**, **Activation status** and an opt-in **Debloat Windows (Talon)** task.
+
+To publish a release, raise the version in `Directory.Build.props` and `setup.iss`, add a matching section to the changelog and merge to main. The Windows workflow builds, tests and publishes it.
 
 ## Features
 
