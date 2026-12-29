@@ -33,3 +33,47 @@ jobs:
           name: WinKit-windows-x64
           path: out/delivery/
           if-no-files-found: error
+  # Publishes a GitHub Release the first time main builds a version that has none.
+  release:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: release
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Read version and notes
+        id: version
+        run: |
+          version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Bad version '$version'"; exit 1; }
+          published=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name')
+          if grep -qxF "v$version" <<< "$published"; then
+            echo "v$version is already released, nothing to publish."
+            exit 0
+          fi
+          grep -qxF "AppVersion=$version" setup.iss || { echo "setup.iss does not match $version"; exit 1; }
+          {
+            echo "Unsigned engineering preview for Windows 11 x64. Extract the whole ZIP, then run WinKit-Setup.exe. Windows SmartScreen may warn because the installer is not signed."
+            echo
+            awk -v v="$version" '/^## /{on=($2==v);next} on' CHANGELOG.md
+          } > "$RUNNER_TEMP/notes.md"
+          grep -q '^- ' "$RUNNER_TEMP/notes.md" || { echo "CHANGELOG.md has no section for $version"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v7
+        if: steps.version.outputs.version
+        with:
+          name: WinKit-windows-x64
+          path: delivery
+      - name: Publish release
+        if: steps.version.outputs.version
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          (cd delivery && zip -r ../WinKit-windows-x64.zip .)
+          gh release create "v$VERSION" WinKit-windows-x64.zip --target "$GITHUB_SHA" --title "WinKit $VERSION" --notes-file "$RUNNER_TEMP/notes.md" --latest

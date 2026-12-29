@@ -1,7 +1,7 @@
 [Setup]
 AppId=nxrzd.WinKit
 AppName=WinKit
-AppVersion=0.3.0
+AppVersion=0.4.0
 AppPublisher=nxrzd
 DefaultDirName={autopf}\WinKit
 DisableDirPage=yes
